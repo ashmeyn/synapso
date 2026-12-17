@@ -145,11 +145,42 @@ def rubric_guard():
         raise SystemExit((r.stdout + r.stderr).strip() + '\nrubric guard failed (rules: scripts/check_rubrics.js, docs/content-format.md)')
 
 
+def validate_start_v2(course):
+    def texts(obj, keys):
+        return all(isinstance(obj.get(k), str) and obj[k].strip() for k in keys)
+
+    def strings(values, allow_empty=False):
+        return isinstance(values, list) and bool(values) and all(
+            isinstance(value, str) and (allow_empty or value.strip()) for value in values)
+
+    lessons, finale, bridge = (course[k] for k in ('lessons', 'finale', 'optionalBridge'))
+    ids = [row['id'] for row in lessons] + [finale['id']]
+    if len(lessons) != 10 or len(set(ids)) != len(ids) or not all(re.fullmatch(r'[a-z][a-z0-9-]+', k) for k in ids):
+        raise SystemExit('start_v2: ten lessons and one finale with distinct stable IDs are required')
+    for row in lessons:
+        worked, practice = row['worked'], row['practice']
+        if not (texts(row, ('title', 'short', 'transfer', 'next')) and texts(worked, ('code',)) and
+                texts(practice, ('code', 'prompt', 'why')) and strings(worked['before']) and strings(worked['after']) and
+                all(strings(part['output'], allow_empty=True) and
+                    ('setup' not in part or texts(part, ('setup',))) for part in (worked, practice))):
+            raise SystemExit(f'incomplete start_v2 lesson: {row["id"]}')
+    if not (texts(finale, ('title', 'short', 'task', 'transfer', 'next', 'code')) and
+            finale['links'] and all(texts(link, ('label',)) and link['lesson'] in ids[:-1] for link in finale['links']) and
+            len(finale['cases']) == 3 and all(texts(case, ('label',)) and strings(case['output'], allow_empty=True) and
+                (i == 0 or bool(case.get('edits')) and all(texts(edit, ('from','to')) for edit in case['edits']))
+                for i, case in enumerate(finale['cases'])) and
+            texts(bridge, ('short', 'code', 'why')) and strings(bridge['output'])):
+        raise SystemExit('incomplete start_v2 finale or Optional bridge')
+
+
 def build_data():
     d = {k: load(k) for k in ('content', 'tasks', 'bank', 'cases', 'ref')}
     for name in ('start', 'guides', 'projects'):
         with open(P('content', name + '.json'), encoding='utf-8') as f:
             d[name] = json.load(f)
+    with open(P('content', 'start_v2.json'), encoding='utf-8') as f:
+        d['startV2'] = json.load(f)
+    validate_start_v2(d['startV2'])
     for i, lesson in enumerate(d['start']):
         if not all(isinstance(lesson.get(k), str) and lesson[k].strip()
                    for k in ('title', 'text', 'example', 'prompt', 'answer', 'retry', 'why')):
