@@ -14,16 +14,22 @@ async function run() {
   try {
     for (const phone of [true, false]) {
       const tag = phone ? 'phone' : 'desktop';
-      const { ctx, page, errors } = await openPage(browser, s, phone ? IPHONE : {viewport:{width:1440,height:900}}, '', { noGL:true });
+      const { ctx, page, errors } = await openPage(browser, s, phone ? IPHONE : {viewport:{width:1440,height:900}}, '', { noGL:true, route:true });
       page.setDefaultTimeout(5000);
       const click = sel => page.click(sel);
       const progress = () => page.evaluate(() => JSON.parse(localStorage.getItem('pm.learn') || '{}'));
       const openStart = () => click((phone ? '#plist' : '#intro')+' [data-learn="start"]');
       await openStart();
+      await s.check(tag+': one entry starts at the first print',
+        (await page.textContent('#learnTitle'))===data.start[0].title);
       await page.fill('#learnInput','xyz');
       await click('#learn form button');
       await s.check(tag+': wrong answer leaves introduction incomplete', !Object.keys(await progress()).length);
       await s.check(tag+': incorrect answer gives a specific hint', (await page.textContent('#learnFeedback')).includes(data.start[0].retry));
+      await s.check(tag+': wrong answer cannot be counted as a pass', await page.isDisabled('#learnMore'));
+      await page.reload();
+      await openStart();
+      await s.check(tag+': local intro draft survives reload', (await page.inputValue('#learnInput'))==='xyz');
       for (const [i, task] of data.start.entries()) {
         await page.fill('#learnInput',task.answer);
         await page.press('#learnInput','Enter');
@@ -32,15 +38,33 @@ async function run() {
           await page.keyboard.press('Escape');
           await openStart();
           await s.check(tag+': resumes at first missing answer', (await page.textContent('#learnTitle'))===data.start[1].title);
+          await click('#learnSkip');
+          const m=await progress();
+          await s.check(tag+': skipped intro is visibly distinct and is not passed',
+            !!m['skip.intro.1'] && !m['intro.1'] && await page.isVisible('#learn .skipped[data-i="1"]'));
+          await page.keyboard.press('Escape');
+          await openStart();
+          await s.check(tag+': resumes past a deliberately skipped step', (await page.textContent('#learnTitle'))===data.start[2].title);
+          await click('#learn [data-i="1"]');
         } else await click('#learnMore');
       }
       await page.waitForSelector('#main.is-topic');
-      await page.waitForTimeout(500);
+      await s.check(tag+': completing intro opens Optional warmup directly',
+        (await page.textContent('#learnTitle'))==='Проверь себя на примере' && /10\/10/.test(await page.textContent('.learn-path')));
       await s.check(tag+': intro does not award Optional', await page.evaluate(()=>!localStorage.getItem('pm.recall.opt')));
+      await s.check(tag+': transfer is not offered before warmup', await page.isDisabled('#learnTransfer'));
+      await page.fill('#learnInput','9');
+      await click('#learn form button');
+      await s.check(tag+': wrong warmup preserves answer and does not award practice',
+        (await page.inputValue('#learnInput'))==='9' && !(await progress())['drill.opt'] && await page.isDisabled('#learnTransfer'));
+      await click('#learnClose');
+      await page.waitForSelector('[data-study-route]');
       await click('[data-study-route]');
+      await s.check(tag+': warmup draft is retained when closing the route', (await page.inputValue('#learnInput'))==='9');
       await page.fill('#learnInput',data.guides.opt.answer);
       await click('#learn form button');
-      await s.check(tag+': warmup is separate from task grades', !!(await progress())['drill.opt']);
+      await s.check(tag+': warmup is separate from task grades',
+        !!(await progress())['drill.opt'] && !(await progress())['solo.opt'] && !await page.isDisabled('#learnTransfer'));
       await click('#learnPractice');
       await page.waitForSelector('#learnHint');
       await click('#learnHint');
@@ -94,6 +118,58 @@ async function run() {
       await click('#tab-tasks');
       await page.waitForSelector('#pane-tasks .learn-project');
       await s.check(tag+': project is available', await page.isVisible('#pane-tasks .learn-project'));
+      // Enter via «Продолжить» in a clean browser with the basics and warmup complete, but no bank grade.
+      await page.evaluate(() => {
+        const m=JSON.parse(localStorage.getItem('pm.learn'));
+        for (const key of Object.keys(m)) if (key.startsWith('seen.') || key==='solo.opt') delete m[key];
+        localStorage.setItem('pm.learn',JSON.stringify(m));
+        for (const id of ['opt-b1','opt-b2','opt-b3']) {
+          localStorage.removeItem('pm.bank.'+id);
+          localStorage.removeItem('pm.bankAns.'+id);
+        }
+        localStorage.removeItem('pm.strict');
+      });
+      // Restart the app after the fixture change; startup derives the entry label from saved progress.
+      await click('#winClose');
+      await page.reload();
+      const entry=page.locator((phone?'#plist':'#intro')+' [data-learn="start"]');
+      const resume=page.locator((phone?'#plist':'.nav')+' [data-learn="start"]');
+      await s.check(tag+': entry resumes at Optional after the tenth step', /Продолжить · новая задача Optional/.test(await entry.textContent()));
+      await entry.click();
+      await click('#learnTransfer');
+      const taskTitle=async () => page.textContent('#pane-practice .step-title');
+      await s.check(tag+': guided entry picks a new code problem, not the warmup', (await taskTitle()).includes('Срок доставки посылки'));
+      const partial='if let days = parcel.daysLeft {';
+      await page.fill('#ans',partial);
+      await page.evaluate(()=>document.getElementById('ans').blur());
+      await click('#learnHint');
+      await s.check(tag+': first hint is a question, not the solution or a credit',
+        (await page.locator('#learnSteps section').count())===1 &&
+        /\?$/.test((await page.locator('#learnSteps p').first().textContent()).trim()) &&
+        !/guard let|Срок уточняется/.test(await page.locator('#learnSteps p').first().textContent()) &&
+        !(await progress())['solo.opt']);
+      await click('#learnReturn');
+      await page.evaluate(()=>document.getElementById('skipType')?.click());
+      await s.check(tag+': hint returns to the pupil’s own draft', (await page.inputValue('#ans'))===partial);
+      await click('#winClose');
+      await resume.click();
+      await click('#learnTransfer');
+      await s.check(tag+': Continue resumes the same assisted draft', (await taskTitle()).includes('Срок доставки посылки') &&
+        await page.inputValue('#ans')===partial && (await page.textContent('#learnStatus')).includes('с разбором'));
+      await page.reload();
+      await page.waitForSelector('#main.is-topic');
+      await s.check(tag+': routed Optional draft survives reload', (await taskTitle()).includes('Срок доставки посылки') &&
+        await page.inputValue('#ans')===partial);
+      await grade(data.bank.find(x=>x.id==='opt-b2').check.accept[0]);
+      await s.check(tag+': assisted Optional does not count as a first solo attempt', !(await progress())['solo.opt']);
+      await click('#winClose');
+      await resume.click(); await click('#learnTransfer');
+      await s.check(tag+': a different task remains available for an independent attempt',
+        !(await taskTitle()).includes('Срок доставки посылки'));
+      await grade(data.bank.find(x=>x.id==='opt-b1').check.outs[0].join('\n'));
+      await s.check(tag+': independent first answer records an explicit self-assessment',
+        !!(await progress())['solo.opt'] && /самооценка/.test(await page.textContent('#learnStatus')) &&
+        !(await page.evaluate(()=>localStorage.getItem('pm.recall.opt'))));
       await s.check(tag+': no browser errors', !errors.length, errors);
       await ctx.close();
     }

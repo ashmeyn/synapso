@@ -276,8 +276,12 @@ const study = createStudy({
     renderPractice();
     setTab("practice");
   },
-  openFirst(){ doOpen(0, "theory"); },
-  openBank(){ bankIdx=pickBank(topics[current].id, null, true); renderPractice(); setTab("practice"); }
+  openFirst(){ const i=TIDX.opt; doOpen(i, "theory"); return topics[i]; },
+  openBank(guided=false){
+    const t=topics[current];
+    bankIdx=guided && t.id==="opt" ? optionalTransfer() : pickBank(t.id, null, true);
+    renderPractice(); setTab("practice");
+  }
 });
 document.addEventListener("click", e=>{
   if(e.target.closest("[data-study-route]") && current>=0 && !strictLocked()) study.route(topics[current]);
@@ -591,7 +595,10 @@ let routeBusy=false, routeWas="intro", routeT=0, routeAt0=null;
 try{ routeAt0=JSON.parse(sessionStorage.getItem("syn.at")||"null"); }catch(e){}   /* read before the first setMode() forgets it */
 function routeState(){ try{ return history.state && history.state.syn; }catch(e){ return null; } }
 function routeRemember(){ try{
-  if(mode==="topic" && current>=0) sessionStorage.setItem("syn.at", JSON.stringify({id:topics[current].id, tab:activeTab, out:!!(outSt && !outSt.saved)}));
+  if(mode==="topic" && current>=0){
+    const id=topics[current].id, bank=id==="opt" && activeTab==="practice" && bankIdx>=0 ? bankFor(id)[bankIdx]?.id : undefined;
+    sessionStorage.setItem("syn.at", JSON.stringify({id, tab:activeTab, out:!!(outSt && !outSt.saved), bank}));
+  }
   else if(mode!=="intro") sessionStorage.removeItem("syn.at"); }catch(e){} }
 function routeMode(m){ const was=routeWas; routeWas=m; routeRemember(); if(routeBusy) return;
   try{
@@ -612,7 +619,7 @@ function routeRestore(){ const at=routeAt0; let nav=null;
   const i = at && typeof at==="object" ? idIndex[at.id] : null;
   if(i==null || (nav!=="reload" && nav!=="back_forward")){ try{ sessionStorage.removeItem("syn.at"); }catch(e){} return; }
   try{ if(mode==="intro") setMode("map");   /* desktop: a reload inside a topic skips the intro */
-    doOpen(i, at.out ? "out" : ["theory","cheat","practice","tasks"].includes(at.tab) ? at.tab : "theory"); }catch(e){} }
+    doOpen(i, at.out ? "out" : ["theory","cheat","practice","tasks"].includes(at.tab) ? at.tab : "theory", at.bank); }catch(e){} }
 
 /* ---------- pointer ---------- */
 canvas.addEventListener("pointerdown", e=>{ dragging=true; moved=0; lastX=e.clientX; lastY=e.clientY; canvas.setPointerCapture(e.pointerId); if(mode==="map") canvas.classList.add("drag"); });
@@ -955,7 +962,7 @@ function openTopic(i, tab){
 // "3/7 +12": passed steps of the ladder, plus the bank size
 function setPracticeSup(id){ const c=DATA.content[id], steps=c?c.steps:[], p=progressOf(id), nb=bankFor(id).length;
   $("supPractice").textContent = steps.length ? steps.filter(s=>p[s.id]==="ok").length+"/"+steps.length+(nb?" +"+nb:"") : ""; }
-function doOpen(i, tab){
+function doOpen(i, tab, restoreBank){
   if(selected!==i) select(i,false);
   current=i; const t=topics[i], br=BRANCHES[t.b], c=DATA.content[t.id]; wakeLoops();
   const inBranch = topics.filter(x=>x.b===t.b).length;
@@ -971,7 +978,9 @@ function doOpen(i, tab){
   if(t.due){ const k7=steps.findIndex(s=>s.id==="s7"); if(k7>=0){ stepIdx=k7; bankIdx=-1; } }
   if(checkMode && checkMode!==t.id) checkMode=null;
   if(forceStep>=0){ stepIdx=Math.min(forceStep, Math.max(0,steps.length-1)); bankIdx=-1; forceStep=-1; }
-  if(t.due && t.status!=="done" && tab!=="cheat" && tab!=="tasks" && outQs(t.id).length) tab="out";   /* a failed «Выгрузка» is due: start there */
+  const restored=t.id==="opt" && tab==="practice" && typeof restoreBank==="string" ? bankFor(t.id).findIndex(s=>s.id===restoreBank) : -1;
+  if(restored>=0) bankIdx=restored;
+  else if(t.due && t.status!=="done" && tab!=="cheat" && tab!=="tasks" && outQs(t.id).length) tab="out";   /* a failed «Выгрузка» is due: start there */
   refreshTopicNav(i);
   outSt=null; rootsSt=null; renderTheory(); renderCheat(); renderPractice(); renderTasks();
   if(tab==="out"){ renderOut(); tab="theory"; }
@@ -1666,6 +1675,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   if(!c || !c.steps.length){ pane.innerHTML=`<p class="empty">Практика для этой темы ещё не написана.</p>`; return; }
   const prog=progressOf(t.id), steps=c.steps, bank=bankFor(t.id), inBank = bankIdx>=0 && bankIdx<bank.length;
   const s = inBank ? bank[bankIdx] : steps[stepIdx];
+  if(t.id==="opt" && mode==="topic" && activeTab==="practice") routeRemember();
   const grades=gradesOf(t.id);
   const ladder = steps.map((st,k)=>{ const cls=[prog[st.id]==="ok"?"ok":grades[st.id]==="part"?"part":prog[st.id]==="no"?"no":"", k===stepIdx?"on":""].join(" ");
     return `<button type="button" class="rung ${inBank?cls.replace("on",""):cls}" data-step="${k}" aria-label="${esc(st.title)}"><span class="dot">${k+1}</span><span class="lbl">${esc(short(st.title))}</span></button>`; }).join("")
@@ -1726,7 +1736,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const ta=$("ans"), kb=$("showKey"), gate=$("gate");
   const hint=$("learnHint"), status=$("learnStatus");
   function studyStatus(){
-    status.textContent = study.marks()["solo."+t.id] ? "Применил сам ✓" :
+    status.textContent = study.marks()["solo."+t.id] ? "Применил сам ✓ · самооценка" :
       inBank ? (study.fresh(s.id, bst) ? "Новая · попробуй без помощи" : "Тренировка с разбором") : "";
   }
   studyStatus();
@@ -1902,6 +1912,14 @@ function renderCheat(){
 function tasksFor(id){ return DATA.tasks.filter(x=>x.topics.includes(id)); }
 function bankFor(id){ return DATA.bank.filter(x=>x.topics.includes(id)); }
 function bankStat(id){ return store.get("pm.bank."+id, {ok:0,no:0,last:0}); }
+function optionalTransfer(){
+  const bank=bankFor("opt");
+  const order=["opt-b2","opt-b1","opt-b3"].map(id=>bank.findIndex(s=>s.id===id)).filter(i=>i>=0);
+  // Do not discard an unfinished draft merely because the learner opened a hint.
+  const draft=order.find(i=>!bankStat(bank[i].id).last && store.get("pm.bankAns."+bank[i].id, "").trim());
+  if(draft!==undefined) return draft;
+  return order.find(i=>study.fresh(bank[i].id,bankStat(bank[i].id))) ?? pickBank("opt", null, true);
+}
 function pickBank(id, exceptId, preferFresh=false){ const list=bankFor(id); if(!list.length) return -1;
   // Prefer known prerequisites at equal practice history. Keep every task reachable.
   const score=x=>{ const st=bankStat(x.id);
@@ -2382,7 +2400,7 @@ $("volFx").addEventListener("input",e=>{ sfx.setVol("fx",+e.target.value); sfx.h
 $("sfxBtn").addEventListener("click",()=>{ sfx.toggle(); sfxLabel(); }); sfxLabel();
 $("importBtn").addEventListener("click",()=>$("importFile").click());
 /* ---------- safe import: validate -> confirm -> write before delete -> rollback on failure ---------- */
-const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync"]);
+const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft"]);
 let lastSnapshot=null;
 function progressKeys(){ const r=[]; try{ for(let k=0;k<localStorage.length;k++){ const key=localStorage.key(k); if(key && key.startsWith("pm.") && !DEVICE_KEYS.has(key)) r.push(key); } }catch(e){} return r; }
 function takeSnapshot(){ const o={}; progressKeys().forEach(k=>{ try{ o[k]=localStorage.getItem(k); }catch(e){} }); return o; }
@@ -2673,7 +2691,7 @@ const sceneLoop = PHONE ? null : makeLoop(frame, now=>mode!=="topic" || now<scen
   const TAGS=["Маленький шаг тоже меняет то, что ты умеешь.","Сегодня одна ступень — завтра одна тема.","Код из головы, а не из примеров.","Пять минут — тоже тренировка.","Забытое возвращается быстрее, чем выученное с нуля."];
   $("inTag").textContent = TAGS[(Math.random()*TAGS.length)|0];
   const doneN=topics.filter(t=>t.status==="done").length, startedN=topics.filter(t=>t.status==="prog").length, dueN=topics.filter(t=>t.due).length;
-  $("inStartTxt").textContent = (doneN||startedN) ? "Продолжить обучение" : "Начать обучение";
+  $("inStartTxt").textContent = (doneN||startedN) ? "Текущая тема на карте" : "Открыть карту тем";
   const stat="> НЕЙРОНОВ "+N+" · СИНАПСОВ "+edges.length+" · ОСВОЕНО "+doneN+"/"+T+(dueN?" · ПОВТОРОВ ЖДУТ: "+dueN:"");
   let k=0; const iv=setInterval(()=>{ k+=2; $("inStat").textContent=stat.slice(0,k); if(k>=stat.length) clearInterval(iv); }, 28);
   study.refresh();
