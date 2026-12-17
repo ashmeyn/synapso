@@ -229,11 +229,70 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     };
     el('learnBank').onclick = () => { panel.close(); openBank(); };
   }
+  function precheck(task, mode, currentAnswer, onAssist, onUse) {
+    const output = mode === 'predict', key = 'pre.optional.' + task.id;
+    const primary = output ? 'Вывод программы' : 'Твоё исправление';
+    display('ПРОВЕРКА ДО КЛЮЧА · OPTIONAL', task.title,
+      `<details><summary>Посмотреть условие</summary><p>${esc(task.prompt)}</p>${task.code ? '<pre>'+esc(task.code)+'</pre>' : ''}</details>
+       <p>${output ? 'Введи строки вывода по порядку, без нумерации. Если программа печатает пустую строку, оставь её пустой.' :
+        'Сравню исправление с проверенными вариантами. Я не запускаю код и не показываю ключ.'}</p>
+       <form id="learnPreForm">
+         <label for="learnPreAnswer">${primary}</label><textarea id="learnPreAnswer" rows="4" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+         ${output ? '<label for="learnPreWhy">Почему так? (для твоей сверки)</label><textarea id="learnPreWhy" rows="3" maxlength="1000" spellcheck="false"></textarea>' : ''}
+         <div class="learn-actions"><button type="submit" class="learn-primary">Проверить попытку</button>
+         ${action('learnPreCopy', currentAnswer.trim() ? 'Заменить черновик этими полями' : 'Перенести в черновик')}</div>
+       </form>
+       <p id="learnPreResult" role="status"></p>
+       ${output ? '<p>Пояснение сайт не оценивает. Совпадение вывода не означает зачёт решения.</p>' : ''}
+       ${action('learnPreBack','Вернуться без замены')}`);
+    const value = el('learnPreAnswer'), why = el('learnPreWhy'), note = el('learnPreResult');
+    value.value = draftOf(key) || (output ? '' : currentAnswer.slice(0, 1000));
+    if (why) why.value = draftOf(key + '.why');
+    function onEdit() {
+      saveDraft(key, value.value);
+      if (why) saveDraft(key + '.why', why.value);
+      note.textContent = '';
+      el('learnPreCopy').disabled = !value.value.trim() && !(why && why.value.trim());
+    }
+    value.oninput = onEdit;
+    if (why) why.oninput = onEdit;
+    el('learnPreCopy').disabled = !value.value.trim() && !(why && why.value.trim());
+    el('learnPreBack').onclick = () => panel.close();
+    el('learnPreCopy').onclick = () => {
+      onUse(value.value + (why && why.value.trim() ? '\n\n' + why.value : ''));
+      panel.close();
+    };
+    el('learnPreForm').onsubmit = e => {
+      e.preventDefault();
+      if (!value.value.trim()) { note.textContent = 'Сначала введи свой ответ.'; return; }
+      if (output) {
+        const res = SynCheck.checkOutputOnly(value.value, task.check);
+        if (!res) note.textContent = 'Для этой задачи такой проверки пока нет.';
+        else if (res.v === 'ok') note.textContent = 'Вывод совпал. Пояснение не проверено; ключ остаётся закрытым.';
+        else if (res.v === 'count') {
+          onAssist();
+          note.textContent = 'Не совпало число строк. Запиши по одной строке на каждый print, включая пустые строки.';
+        } else {
+          onAssist();
+          note.textContent = 'Проверь строку ' + res.line + ': проследи, какое значение дошло до этого print.';
+        }
+      } else {
+        const res = SynCheck.verdict(value.value, task);
+        if (res && res.v === 'ok') note.textContent = 'Совпало с проверенным вариантом. Код не запускался; ключ остаётся закрытым.';
+        else {
+          onAssist();
+          note.textContent = res && res.v === 'no' ?
+            'В ответе есть знакомая ошибка. Что покажет экран, если даты доставки нет?' :
+            'Не могу подтвердить этот вариант. Проверь отдельно посылку с прогнозом и посылку без него; другой правильный вариант возможен.';
+        }
+      }
+    };
+  }
   document.addEventListener('click', e => {
     if (e.target.closest('[data-learn="start"]')) continueRoute();
   });
   const fresh = (id, stats) => !(stats.ok || stats.no || stats.last || marks()['seen.'+id]);
-  return {start, refresh, project, route, fresh, record, marks,
+  return {start, refresh, project, route, fresh, record, marks, precheck,
     hint(topic, task, bank, step) {
       if (strictOn()) return;
       if (bank) record('seen.'+task.id);

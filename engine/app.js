@@ -1549,6 +1549,7 @@ function strictLocked(){ const ta=$("ans"), kb=$("showKey");
   return strictOn() && mode==="topic" && activeTab==="practice" && !!ta && !!kb && !kb.dataset.open && (ta.value.trim().length>0 || practiceRecall); }
 function strictSync(){ const on=strictLocked();
   if($("learnHint")) $("learnHint").hidden=strictOn() || !!$("showKey").dataset.open;
+  if($("learnPrecheck")) $("learnPrecheck").hidden=strictOn() || !!$("showKey").dataset.open;
   ["theory","cheat"].forEach(n=>{ const b=$("tab-"+n); if(b){ b.classList.toggle("locked", on); on ? b.setAttribute("aria-disabled","true") : b.removeAttribute("aria-disabled"); } });
   const nt=$("strictNote"); if(nt && !on) nt.hidden=true; }
 function strictRefuse(e){ e.preventDefault(); e.stopImmediatePropagation(); strictSync();
@@ -1698,6 +1699,8 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const limit = s.check && s.check.outs ? Math.max(1, Math.min(GATE_CHARS,
     ...s.check.outs.map(lines=>lines.join("").replace(/\s/g,"").length))) : GATE_CHARS;
   const bst = inBank ? bankStat(s.id) : null;
+  const precheckMode = t.id==="opt" && !blind && !redo && (!inBank || !bst.last) &&
+    ((s.id==="s1" || s.id==="opt-b1") && s.check?.outs ? "predict" : s.id==="opt-b2" && s.check ? "code" : "");
   pane.innerHTML = `<div class="ladder">${ladder}</div>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
@@ -1713,6 +1716,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
         <div id="learnHelp">
           ${!blind && (inBank || s.id!=="s7") ? '<button id="learnHint" type="button" class="learn-link">С чего начать?</button>' : '<small>Без подсказок · восстанови по памяти</small>'}
           ${s.check ? '<button id="learnCheck" type="button" class="learn-link" title="Общая настройка. Вердикт появится после открытия ключа."></button>' : ''}
+          ${precheckMode ? '<button id="learnPrecheck" type="button" class="learn-link">Проверить без ключа</button>' : ''}
           <small id="learnStatus"></small>
           ${s.check && s.check.outs ? '<small>Сначала вывод построчно, затем объяснение.</small>' : ''}
         </div>
@@ -1743,6 +1747,16 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   if($("learnCheck")){
     studyCheckLabel();
     $("learnCheck").onclick=()=>$("ackBtn").click();
+  }
+  const precheck=$("learnPrecheck");
+  if(precheck){
+    precheck.hidden=strictOn();
+    precheck.onclick=()=>{
+      if(strictOn() || kb.dataset.open) return;
+      study.precheck(s, precheckMode, ta.value,
+        ()=>{ if(inBank) study.record("seen."+s.id); studyStatus(); },
+        answer=>{ ta.value=answer; ta.dispatchEvent(new Event("input", {bubbles:true})); });
+    };
   }
   if(hint){
     hint.hidden=strictOn();

@@ -19,7 +19,7 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
 #learnHelp small {color:var(--ink-2);font:12px/1.4 var(--f-read)}
 #pane-practice:has(#showKey[data-open]) #learnHelp :is(button,small:not(#learnStatus)),
 #learnHelp small:empty, #learnHelp:not(:has(button:not([hidden]),small:not(:empty))),
-#pane-practice.kbd #learnHelp, #learnHint[hidden], #learn [hidden] {display:none}
+#pane-practice.kbd #learnHelp, #learnHint[hidden], #learnPrecheck[hidden], #learn [hidden] {display:none}
 #learn {
   width:min(620px,94vw); max-width:none; max-height:88vh; max-height:88dvh; padding:0;
   border:1px solid #354550; border-radius:16px; background:#0b1115; color:#f2f4f5;
@@ -36,11 +36,15 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
 #learn p,#learn ol {margin:12px 0}
 #learn ol,.learn-project ol {padding-left:22px}
 #learn li,.learn-project li {margin-bottom:8px}
-#learn button,#learn input {
+#learn button,#learn input,#learn textarea {
   min-height:42px;padding:8px 12px;background:#111c21;border:1px solid #3a515c;color:#f2f4f5;
   border-radius:7px;cursor:pointer;font:500 14px/1.4 var(--f-read);letter-spacing:0;
 }
 #learn input {min-width:0;width:120px;flex:1;cursor:text;font-size:16px;user-select:text}
+#learnPreForm label {display:block;margin:10px 0 4px}
+#learnPreForm textarea {width:100%;resize:vertical;font:16px/1.5 var(--f-code,monospace);user-select:text;cursor:text}
+#learnPreForm textarea:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
+#learnPreResult:empty {display:none}
 #learn button.learn-primary {background:var(--cyan);color:var(--on-cyan);border-color:var(--cyan)}
 #learn button:focus-visible,#learn input:focus-visible,.learn-link:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
 #learn #learnClose {font-size:22px;padding:0;min-width:40px;min-height:40px}
