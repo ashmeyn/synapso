@@ -15,6 +15,7 @@
 <!-- fonts must not block the page: the stylesheet loads as media="print" (non-blocking) and is switched on when it arrives; display=swap shows text in the fallback font meanwhile -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@300..700&family=IBM+Plex+Mono:wght@400;600&family=JetBrains+Mono:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
 <style>__INLINE:styles.css__</style>
+<style>__INLINE:learn.css__</style>
 <style id="themeNext">__INLINE:theme-next.gen.css__
 __INLINE:theme-next.css__</style>
 
@@ -30,6 +31,7 @@ __INLINE:theme-next.css__</style>
     <button type="button" id="navMore" aria-label="Ветки, прогресс и настройки" aria-expanded="false">≡</button>
     <div class="nbr"><h3>ВЕТКИ</h3><ul class="links branches" id="pBranches"></ul></div>
     <div class="progress">
+      <button type="button" class="learn-link" data-learn="start">Swift с нуля</button>
       <div class="row"><span><b id="doneCount">0</b> / <span class="tTot">60</span> ТЕМ</span><span id="donePct">30%</span></div>
       <div class="bar"><i id="doneBar" style="width:30%"></i></div>
       <div class="streak" id="streak"></div>
@@ -97,6 +99,7 @@ __INLINE:theme-next.css__</style>
         <div class="in-lab" aria-hidden="true">L A B</div>
         <p class="in-tag" id="inTag"></p>
         <button type="button" class="in-start" id="inStart"><span id="inStartTxt">Начать обучение</span><b>→</b></button>
+        <button type="button" class="learn-link" data-learn="start">Swift с нуля</button>
         <div class="in-foot">Нейронная лаборатория iOS · теория · практика · повторение</div>
         <div class="in-stat" id="inStat"></div>
       </div>
@@ -151,4 +154,5 @@ __INLINE:theme-next.css__</style>
 <script>__INLINE:vendor/ShaderPass.js__</script>
 <script>__INLINE:vendor/UnrealBloomPass.js__</script>
 <script>__INLINE:check.js__</script>
+<script>__INLINE:learn.js__</script>
 <script>__INLINE:app.js__</script>
