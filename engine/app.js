@@ -1584,7 +1584,7 @@ function studyCheckLabel(){
 function ackOn(){ return store.get("pm.autocheck", false)===true; }
 const ACK_NAME={ok:"ВЕРНО", no:"НЕВЕРНО", check:"ПРОВЕРЬ", unsure:"НЕ УВЕРЕН"};
 function ackSub(res, kind){
-  if(res.v==="ok") return kind==="predict" ? "вывод совпал построчно" : "совпало с ключом или проверенным вариантом";
+  if(res.v==="ok") return kind==="predict" ? "проверены строки вывода" : "совпало с ключом или проверенным вариантом";
   if(res.v==="no") return kind==="predict" ? "вывод другой" : "сайт узнал известную ошибку";
   if(res.v==="check") return kind==="oral" ? "мыслей ключа в твоём тексте: "+(res.points||[]).filter(p=>p.found).length+" из "+(res.points||[]).length+" — про остальные сайт спрашивает, ты мог сказать иначе" : res.why==="near" ? "сайт не уверен — ответь на вопрос" : "этого сайт не нашёл в твоём ответе — возможно, ты записал иначе";
   return res.why==="oral-all" ? "все мысли ключа нашлись в твоём тексте — смысл сверь сам" : "сайт не смог оценить — сверь с ключом сам";
@@ -1598,8 +1598,9 @@ function ackMount(task, answer){
   const kind=SynCheck.kindOf(task.check), qs=res.qs||[], st={res, kind, q:qs.map(()=>""), disp:false};
   st.open=()=>res.v!=="check" || st.q.every(a=>a);
   st.blocked=()=>res.v==="no" ? !st.disp : res.v==="check" ? st.q.some((a,i)=>a===qs[i].bad) : false;
+  const title=res.v==="ok" && kind==="predict" ? "Вывод совпал" : ACK_NAME[res.v];
   const html=`<div class="ack ack-${res.v}" id="ack" role="status" data-v="${res.v}" data-why="${esc(res.why||"")}">
-    <div class="ack-h"><b>${ACK_NAME[res.v]}</b><span>${esc(ackSub(res, kind))}</span></div>
+    <div class="ack-h"><b>${title}</b><span>${esc(ackSub(res, kind))}</span></div>
     ${(res.msgs||[]).length ? `<ul class="ack-m">${res.msgs.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>` : ""}
     ${qs.map((q,i)=>`<div class="ack-q" data-q="${i}"><p>${esc(q.q)}</p><div class="ack-a"><button type="button" data-a="yes" aria-pressed="false">ДА</button><button type="button" data-a="no" aria-pressed="false">НЕТ</button></div><p class="ack-why" hidden>${esc(q.why||"")}</p></div>`).join("")}
     ${res.v==="ok" && kind!=="oral" ? `<div class="ack-f">Пояснение «почему» сайт не проверяет — сверь его с ключом сам.</div>` : ""}

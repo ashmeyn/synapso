@@ -5,6 +5,28 @@ const C = require('../engine/check');
 async function run() {
   const s = new Suite('precheck'), d = dataFromBuild();
   const step = d.content.opt.steps[0], bank = d.bank.find(x => x.id === 'opt-b1');
+  const parcel = d.bank.find(x => x.id === 'opt-b2'), [ifLet,map] = parcel.check.accept;
+  const noReturn = ifLet.replace('    return ', '    ');
+  const changedLiteral = ifLet.replace('Срок уточняется', 'Срок  уточняется');
+  const wrap = body => 'func deliveryText(for parcel: Parcel) -> String {\n'+body+'\n}';
+  const strictCases = [
+    ['canonical guarded function', C.keyCode(parcel.key), true],
+    ['verified branching body', ifLet, true],
+    ['verified branching function with CRLF and different indentation',
+      wrap(ifLet).replace(/^ +/gm, '\t').replace(/\n/g, '\r\n'), true],
+    ['verified single-expression body', map, true],
+    ['verified single-expression function', wrap(map), true],
+    ['missing return in an if statement is not implicit return', noReturn, false],
+    ['missing return is rejected with a full function too', wrap(noReturn), false],
+    ['two spaces in a string literal are different', changedLiteral, false],
+    ['a space inside the interpolated literal is different', map.replace('Осталось ', 'Осталось  '), false],
+    ['a different correct expression needs another verified reference',
+      'switch parcel.daysLeft { case .some(let n): return "Осталось \\(n) дн."; case .none: return "Срок уточняется" }', false],
+  ];
+  for (const [label,code,right] of strictCases) {
+    const verdict = C.verdict(code,parcel);
+    await s.check(label, (verdict?.v==='ok')===right, verdict);
+  }
   for (const [label, raw, expected, v] of [
     ['exact with internal blank', 'Гость\n\n0', step.check, 'ok'],
     ['copied CRLF with final terminator', 'Гость\r\n\r\n0\r\n', step.check, 'ok'],
@@ -55,6 +77,15 @@ async function run() {
       await page.click('#learnPreCopy');
       await s.check(tag+': copying restores both fields with the empty line preserved',
         (await page.inputValue('#ans')).startsWith('Гость\n\n0\n\nневерное') && !(await page.isVisible('#okBtn')));
+      await page.locator('#learnCheck').evaluate(button=>button.click());
+      await page.locator('#showKey').evaluate(button=>{
+        if (button.disabled) throw Error('Expected stdout to satisfy the answer gate');
+        button.click();
+      });
+      await s.check(tag+': after the key, a matched stdout is not labelled a correct explanation',
+        (await page.textContent('#ack .ack-h b'))==='Вывод совпал' &&
+        /Пояснение.*не проверяет/.test(await page.textContent('#ack .ack-f')) &&
+        await page.evaluate(()=>!localStorage.getItem('pm.grade.opt')));
       await page.click('#winClose');
       const resume=page.locator((mobile?'#plist':'.nav')+' [data-learn="start"]');
       await resume.click(); await page.click('#learnTransfer');
@@ -63,8 +94,13 @@ async function run() {
       await page.click('#learnPreForm button[type=submit]');
       await s.check(tag+': uncertain code does not become a positive verdict',
         /Не могу подтвердить|знакомая ошибка/.test(await page.textContent('#learnPreResult')));
-      const parcel=d.bank.find(x=>x.id==='opt-b2');
-      await page.fill('#learnPreAnswer',parcel.check.accept[0]);
+      for (const [label,code] of [['missing return',noReturn],['changed string spaces',changedLiteral]]) {
+        await page.fill('#learnPreAnswer',code);
+        await page.click('#learnPreForm button[type=submit]');
+        await s.check(tag+': pre-key feedback never confirms '+label,
+          /^Не могу подтвердить/.test(await page.textContent('#learnPreResult')) && !await page.isVisible('#okBtn'));
+      }
+      await page.fill('#learnPreAnswer',ifLet);
       await page.click('#learnPreForm button[type=submit]');
       await s.check(tag+': verified alternative reports comparison, not code execution',
         /Совпало с проверенным вариантом.*Код не запускался/.test(await page.textContent('#learnPreResult')));
@@ -73,6 +109,13 @@ async function run() {
         /разбором/.test(await page.textContent('#learnStatus')));
       await page.evaluate(()=>document.getElementById('strictBtn').click());
       await s.check(tag+': strict mode hides pre-key feedback', !await page.isVisible('#learnPrecheck'));
+      await page.fill('#ans',noReturn);
+      if (mobile) await page.tap('#skb button[data-k="key"]');
+      else await page.click('#showKey');
+      await page.waitForSelector('#ack',{state:'visible'});
+      const verdict=await page.getAttribute('#ack','data-v');
+      await s.check(tag+': showing the key still does not confirm the wrong code',
+        verdict!==null && verdict!=='ok' && await page.evaluate(()=>!localStorage.getItem('pm.bank.opt-b2')),verdict);
       await s.check(tag+': flow has no page errors', errors.length===0, errors);
       await ctx.close();
     }

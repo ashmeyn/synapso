@@ -235,7 +235,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     display('ПРОВЕРКА ДО КЛЮЧА · OPTIONAL', task.title,
       `<details><summary>Посмотреть условие</summary><p>${esc(task.prompt)}</p>${task.code ? '<pre>'+esc(task.code)+'</pre>' : ''}</details>
        <p>${output ? 'Введи строки вывода по порядку, без нумерации. Если программа печатает пустую строку, оставь её пустой.' :
-        'Сравню исправление с проверенными вариантами. Я не запускаю код и не показываю ключ.'}</p>
+        'Вставь только код. Сравню его с проверенными вариантами: отступы могут отличаться. Код не запускается, ключ остаётся закрытым.'}</p>
        <form id="learnPreForm">
          <label for="learnPreAnswer">${primary}</label><textarea id="learnPreAnswer" rows="4" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
          ${output ? '<label for="learnPreWhy">Почему так? (для твоей сверки)</label><textarea id="learnPreWhy" rows="3" maxlength="1000" spellcheck="false"></textarea>' : ''}
