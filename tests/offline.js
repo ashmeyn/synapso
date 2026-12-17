@@ -1,5 +1,5 @@
 'use strict';
-const fs = require('fs'), http = require('http'), path = require('path');
+const fs = require('fs'), http = require('http'), path = require('path'), {createHash}=require('node:crypto');
 const { Suite, launch, openPage, IPHONE, DIST } = require('./lib');
 // Wait for the app's own database, then inspect only the synthetic fixtures in this browser context.
 function hasField({id,value}) {
@@ -20,14 +20,35 @@ const MIME = {'index.html':'text/html; charset=utf-8','sw.js':'application/javas
   'manifest.webmanifest':'application/manifest+json','icon.svg':'image/svg+xml',
   'icon-192.png':'image/png','icon-512.png':'image/png','apple-touch-icon.png':'image/png'};
 
+const state = (page, selector, name) => page.waitForFunction(
+  ({selector,name}) => document.querySelector(selector)?.dataset.offlineState===name,
+  {selector,name},{timeout:15000});
+const offlineView = mobile => (mobile?'#plist':'#intro')+' .offline-info';
+
 async function run() {
   const s=new Suite('offline'), browser=await launch();
-  const server=http.createServer((req,res)=>{
+  const sum=text=>createHash('sha256').update(text).digest('hex');
+  const currentPage=fs.readFileSync(DIST,'utf8'), currentWorker=fs.readFileSync(path.join(path.dirname(DIST),'sw.js'),'utf8');
+  const build=currentWorker.match(/const build = '([a-f0-9]{20})';/)[1];
+  const previousBuild=sum('older test fixture:'+build).slice(0,20);
+  const oldPage=currentPage.replace(build,previousBuild);
+  const oldFiles={'index.html':oldPage,
+    'sw.js':currentWorker.replace(build,previousBuild).replace(sum(currentPage),sum(oldPage))};
+  let badManifest=false, manifestGate, holdManifest, manifestRequested=false, unavailable=false, previous=false;
+  const server=http.createServer(async (req,res)=>{
     const u=new URL(req.url,'http://127.0.0.1'), under=u.pathname.startsWith('/synapso/');
     const file=under ? u.pathname.slice('/synapso/'.length) || 'index.html' : '';
-    if (Object.hasOwn(MIME,file)) {
-      res.writeHead(200,{'Content-Type':MIME[file]});
-      fs.createReadStream(path.join(path.dirname(DIST),file)).pipe(res);
+    if (unavailable && file==='index.html') { res.writeHead(503); res.end('temporary failure'); }
+    else if (Object.hasOwn(MIME,file)) {
+      res.writeHead(200,{'Content-Type':MIME[file], 'Cache-Control':'no-store'});
+      const asset=path.join(path.dirname(DIST),file);
+      if (previous && Object.hasOwn(oldFiles,file)) res.end(oldFiles[file]);
+      else if (badManifest && file==='manifest.webmanifest') {
+        manifestRequested=true;
+        if (manifestGate) await manifestGate;
+        // A valid but byte-different manifest from another release (the HTML still matches).
+        res.end(fs.readFileSync(asset,'utf8')+' ');
+      } else fs.createReadStream(asset).pipe(res);
     } else if (u.pathname==='/synapso/test-progress') {
       res.writeHead(200,{'Content-Type':'application/json'}); res.end('{"fixture":"not a static cache entry"}');
     } else { res.writeHead(404); res.end(); }
@@ -44,6 +65,11 @@ async function run() {
       await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:15000});
       await s.check(tag+': page is controlled within the app path',
         (await page.evaluate(async ()=>(await navigator.serviceWorker.ready).scope))===url);
+      const view=offlineView(mobile);
+      await state(page,view,'ready');
+      await s.check(tag+': active build makes the cache-ready status visible',
+        await page.isVisible(view+' [role="status"]') &&
+        (await page.textContent(view+' [role="status"]'))==='Офлайн-копия готова в этом браузере.');
       const entry=(mobile?'#plist':'#intro')+' [data-learn="start"]';
       await page.click(entry); await page.fill('#learnInput','Начали');
       await page.evaluate(()=>fetch('test-progress').then(r=>r.json()));
@@ -54,10 +80,20 @@ async function run() {
       });
       await s.check(tag+': offline cache contains public static files only',
         JSON.stringify(keys)===JSON.stringify(Object.keys(MIME).filter(x=>x!=='sw.js').sort()),keys);
+      if (!mobile) {
+        unavailable=true;
+        try {
+          const content=await page.reload();
+          await state(page,view,'ready');
+          await s.check('HTTP 503 uses the activated offline copy',content?.status()===200 && content.fromServiceWorker());
+        } finally { unavailable=false; }
+      }
       await ctx.setOffline(true);
       await page.close();
       page=await ctx.newPage(); s.page=page;
-      await page.goto(url);
+      const response=await page.goto(url);
+      await state(page,view,'ready');
+      await s.check(tag+': cold launch of the verified version is served by its worker',response?.fromServiceWorker());
       await page.click(entry);
       await s.check(tag+': cold restart offline restores the earlier intro draft',
         (await page.inputValue('#learnInput'))==='Начали');
@@ -69,6 +105,76 @@ async function run() {
       await s.check(tag+': user data endpoint is not served from the offline cache',noCopy);
       await ctx.close();
     }
+
+    // A real worker install on this origin, with one public file delayed then intentionally mismatched.
+    const fault=await browser.newContext(IPHONE);
+    await fault.route(/fonts\.g(oogleapis|static)\.com/,r=>r.abort());
+    const broken=await fault.newPage(), phoneStatus=offlineView(true); s.page=broken;
+    badManifest=true;
+    manifestGate=new Promise(resolve=>{holdManifest=resolve;});
+    try {
+      await broken.goto(url,{waitUntil:'domcontentloaded'});
+      await state(broken,phoneStatus,'checking');
+      await s.check('initial load never promises offline before the required asset arrives',
+        !await broken.evaluate(()=>!!navigator.serviceWorker.controller) && !await broken.isVisible(phoneStatus+' button'));
+      holdManifest();
+      await state(broken,phoneStatus,'unavailable');
+      await s.check('wrong non-HTML asset does not leave a ready cache or an activated worker',
+        manifestRequested && await broken.evaluate(async ()=>!navigator.serviceWorker.controller &&
+          !(await caches.keys()).some(name=>name.startsWith('synapso-shell:'))) &&
+          await broken.isVisible(phoneStatus+' button'));
+    } finally { holdManifest(); badManifest=false; manifestGate=undefined; }
+    await broken.click(phoneStatus+' button');
+    await state(broken,phoneStatus,'ready');
+    await s.check('retry can install the correct build after the first install was rejected',
+      await broken.evaluate(()=>navigator.serviceWorker.controller?.state==='activated'));
+    await broken.click('#plist [data-learn="start"]');
+    await broken.fill('#learnInput','черновик при потере кэша');
+    await broken.click('#learnClose');
+    await broken.evaluate(async ()=>{
+      const name=(await caches.keys()).find(k=>k.startsWith('synapso-shell:'));
+      await (await caches.open(name)).delete(new URL('icon-192.png',location.href));
+    });
+    await broken.reload();
+    await state(broken,phoneStatus,'unavailable');
+    await s.check('missing cache asset revokes readiness even when the correct worker is active',
+      await broken.evaluate(()=>navigator.serviceWorker.controller?.state==='activated') && await broken.isVisible(phoneStatus+' button'));
+    await broken.click(phoneStatus+' button');
+    await state(broken,phoneStatus,'ready');
+    await broken.click('#plist [data-learn="start"]');
+    await s.check('same-version repair repopulates the cache without touching the learner draft',
+      await broken.inputValue('#learnInput')==='черновик при потере кэша');
+    await fault.close();
+
+    // A previous release stays active in a second window during a rolling update.
+    const update=await browser.newContext(IPHONE), phone=offlineView(true);
+    await update.route(/fonts\.g(oogleapis|static)\.com/,r=>r.abort());
+    try {
+      previous=true;
+      const before=await update.newPage(); s.page=before;
+      await before.goto(url);
+      await state(before,phone,'ready');
+      previous=false;
+      const newer=await update.newPage(); s.page=newer;
+      await newer.goto(url);
+      await state(newer,phone,'waiting');
+      await s.check('the new build does not claim ready using the older controlling worker',
+        await newer.evaluate(async expected=>{
+          const registration=await navigator.serviceWorker.getRegistration();
+          const keys=await caches.keys();
+          return registration?.waiting?.state==='installed' && !!navigator.serviceWorker.controller &&
+            expected.every(build=>keys.some(name=>name.endsWith(':'+build)));
+        },[previousBuild,build]));
+      await before.close(); await newer.close();
+      const reopened=await update.newPage(); s.page=reopened;
+      await reopened.goto(url);
+      await state(reopened,phone,'ready');
+      await s.check('when old windows close, the new build reports ready and the outdated copy is retired',
+        await reopened.evaluate(async ({build,previousBuild})=>{
+          const keys=await caches.keys();
+          return keys.some(k=>k.endsWith(':'+build)) && !keys.some(k=>k.endsWith(':'+previousBuild));
+        },{build,previousBuild}));
+    } finally { previous=false; await update.close(); }
 
     // First run with existing progress from the old build, not a clean account.
     const ctx=await browser.newContext(IPHONE);
@@ -164,7 +270,7 @@ async function run() {
     await local.page.reload(); await local.page.click('#plist [data-learn="start"]');
     await s.check('file:// uses the existing local fallback without invoking IndexedDB',
       await local.page.inputValue('#learnInput')==='обычный скачанный HTML' &&
-      await local.page.evaluate(()=>window.testIdbRequests===0) && local.errors.length===0);
+      await local.page.evaluate(()=>window.testIdbRequests===0 && !document.querySelector('.offline-info')) && local.errors.length===0);
     await local.ctx.close();
   } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }
   return s.result();
