@@ -70,6 +70,7 @@
   "added": "2026-11-02",
   "check": {
    "for": "f994ce3013",
+   "strictCode": true,
    "accept": [
     "if let days = parcel.daysLeft {\n    return \"Осталось \\(days) дн.\"\n}\nreturn \"Срок уточняется\"",
     "parcel.daysLeft.map { \"Осталось \\($0) дн.\" } ?? \"Срок уточняется\""
