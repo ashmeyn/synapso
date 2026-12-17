@@ -14,9 +14,27 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   panel.addEventListener('keydown', e => e.stopPropagation());
   panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
   const marks = () => store.get('pm.learn', {});
+  // A local draft is not a grade. Keep it out of export and Gist until the sync model is ready.
+  const drafts = () => store.get('pm.studyDraft', {});
+  const draftOf = key => {
+    const value = drafts()[key];
+    return typeof value === 'string' ? value.slice(0, 1000) : '';
+  };
+  function saveDraft(key, value) {
+    const next = {...drafts()};
+    if (value) next[key] = value.slice(0, 1000);
+    else delete next[key];
+    store.set('pm.studyDraft', next);
+  }
+  const introState = (m = marks()) => ({
+    count: data.start.filter((_, i) => m['intro.' + i]).length,
+    next: data.start.findIndex((_, i) => !m['intro.' + i] && !m['skip.intro.' + i])
+  });
   function record(key) {
     const m = marks();
-    if (!m[key]) store.set('pm.learn', {...m, [key]: Date.now()});
+    if (m[key]) return;
+    store.set('pm.learn', {...m, [key]: Date.now()});
+    refresh();
   }
   function display(tag, title, html) {
     el('learnTag').textContent = tag;
@@ -28,14 +46,23 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   const action = (id, label, primary = false) =>
     `<button type="button" id="${id}" class="${primary ? 'learn-primary' : ''}">${esc(label)}</button>`;
   const norm = a => a.trim().replace(/[«»“”„]/g, '"').replace(/\r/g, '').replace(/−/g, '-').replace(/^(\d+),(\d+)$/, '$1.$2');
-  function exercise(mount, item, onPass) {
+  function exercise(mount, item, onPass, draftKey) {
     const code = item.example.includes('\n');
     mount.innerHTML = `<div class="learn-example">${code ? '<pre>' + esc(item.example) + '</pre>' : esc(item.example)}</div>
       <form><label for="learnInput">${esc(item.prompt || (code ? 'Что получится? Введи одно значение.' : 'Твой короткий ответ'))}</label>
-      <div class="learn-actions"><input autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false" id="learnInput" required>
+      <div class="learn-actions"><input autocorrect="off" autocomplete="off" autocapitalize="off" spellcheck="false" id="learnInput" maxlength="1000" required aria-describedby="learnFeedback">
       <button type="submit">Проверить</button></div></form>
       <p role="status" id="learnFeedback"></p>
       ${action('learnExplain', 'Показать разбор примера')}`;
+    const input = el('learnInput');
+    if (draftKey) {
+      input.value = draftOf(draftKey);
+      input.addEventListener('input', () => {
+        const updatedEntry = draftKey === 'intro.0' && Boolean(draftOf(draftKey)) !== Boolean(input.value);
+        saveDraft(draftKey, input.value);
+        if (updatedEntry) refresh();
+      });
+    }
     const explanation = () => {
       el('learnFeedback').textContent = item.answer + ' — ' + item.why;
       el('learnExplain').hidden = true;
@@ -43,7 +70,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     el('learnExplain').onclick = explanation;
     mount.querySelector('form').onsubmit = e => {
       e.preventDefault();
-      const value = norm(el('learnInput').value);
+      const value = norm(input.value);
       const insensitive = /^(да|нет|true|false|nil)$/.test(item.answer);
       if ((insensitive ? value.toLowerCase() : value) !== item.answer) {
         el('learnFeedback').textContent = 'Попробуй ещё раз. ' + item.retry;
@@ -52,39 +79,63 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       }
       explanation();
       el('learnFeedback').textContent = 'Верно. ' + item.why;
+      if (draftKey) saveDraft(draftKey, '');
       onPass();
     };
   }
+  function continueRoute() {
+    const {next} = introState();
+    if (next >= 0) return start(next);
+    route(openFirst());
+  }
   function start(index) {
-    const all = data.start, m = marks();
-    if (index == null) index = Math.max(0, all.findIndex((_, i) => !m['intro.' + i]));
-    const item = all[index], last = index === all.length - 1;
+    const all = data.start, m = marks(), item = all[index];
+    const key = 'intro.' + index, done = !!m[key], last = index === all.length - 1;
+    const dotsHtml = all.map((x, i) => {
+      const cls = m['intro.' + i] ? 'done' : m['skip.intro.' + i] ? 'skipped' : '';
+      const state = cls === 'done' ? ', выполнено' : cls === 'skipped' ? ', пропущено' : '';
+      return `<button type="button" data-i="${i}" title="${esc(x.title)}" aria-label="${i+1}. ${esc(x.title)}${state}" aria-current="${i === index ? 'step' : 'false'}" class="${cls}">${i+1}</button>`;
+    }).join('');
     display('SWIFT С НУЛЯ · ' + (index + 1) + ' / ' + all.length, item.title,
-      `<div class="learn-dots">${all.map((x, i) => `<button type="button" data-i="${i}" title="${esc(x.title)}"
-        aria-label="${i+1}. ${esc(x.title)}${m['intro.'+i] ? ', выполнено' : ''}" aria-current="${i === index ? 'step' : 'false'}"
-        class="${m['intro.'+i] ? 'done' : ''}">${i+1}</button>`).join('')}</div>
+      `<div class="learn-dots">${dotsHtml}</div>
       <p>${esc(item.text)}</p><div id="learnTry"></div>
+      <p id="learnStepStatus" role="status">${done ? 'Выполнено' : m['skip.' + key] ? 'Ранее пропущено' : 'Пока без зачёта'}</p>
       <div class="learn-actions">${index ? action('learnPrev', '← Назад') : ''}
-      ${action('learnMore', last ? 'К теме Optional →' : 'Дальше →', true)}</div>`);
-    const dots = panel.querySelectorAll('[data-i]');
+      ${!done ? action('learnSkip', 'Пропустить пока') : ''}
+      ${action('learnMore', last ? 'Дальше по маршруту →' : 'Дальше →', true)}</div>`);
+    const dots = panel.querySelectorAll('[data-i]'), more = el('learnMore'), skip = el('learnSkip');
+    const onward = () => {
+      if (!last) return start(index + 1);
+      continueRoute();
+    };
     dots.forEach((b, i) => b.onclick = () => start(i));
     if (index) el('learnPrev').onclick = () => start(index - 1);
-    el('learnMore').onclick = () => {
-      if (!last) return start(index + 1);
-      panel.close();
-      openFirst();
+    more.disabled = !done;
+    more.onclick = onward;
+    if (skip) skip.onclick = () => {
+      record('skip.' + key);
+      onward();
     };
     exercise(el('learnTry'), item, () => {
-      record('intro.' + index);
+      record(key);
+      dots[index].classList.remove('skipped');
       dots[index].classList.add('done');
-      refresh();
-    });
+      dots[index].setAttribute('aria-label', (index + 1) + '. ' + item.title + ', выполнено');
+      el('learnStepStatus').textContent = 'Выполнено';
+      more.disabled = false;
+      if (skip) skip.hidden = true;
+    }, key);
   }
   function refresh() {
-    const m = marks(), n = data.start.filter((_,i) => m['intro.'+i]).length;
-    document.querySelectorAll('[data-learn="start"]').forEach(b => {
-      b.textContent = 'Swift с нуля · ' + n + '/' + data.start.length;
-    });
+    const m = marks(), {count, next} = introState(m);
+    let label;
+    if (next >= 0) {
+      label = next === 0 && !count && !draftOf('intro.0') ? 'Начать с нуля · Swift' : 'Продолжить · Swift ' + (next + 1) + '/' + data.start.length;
+    } else {
+      label = m['solo.opt'] ? 'Маршрут Optional · результат' :
+        m['drill.opt'] ? 'Продолжить · новая задача Optional' : 'Продолжить · разминка Optional';
+    }
+    document.querySelectorAll('[data-learn="start"]').forEach(b => { b.textContent = label; });
   }
   const modes = {
     'Предскажи вывод': ['Начни с первого значения. После каждого изменения обновляй запись на бумаге. На каждом print добавляй строку вывода.', 'До строки ___ → операция ___ → стало ___ → вывод ___'],
@@ -139,12 +190,17 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   }
   function route(t) {
     const g = data.guides[t.id], m = marks();
+    const optional = t.id === 'opt';
+    const intro = introState(m);
     const previous = prerequisites(t.id);
     const review = previous.length ? `<details><summary>Что пригодится из прошлых тем · ${previous.length}</summary>
       ${previous.map(p => `<p><b>${esc(p.title)}</b> · ${p.status === 'done' ? 'зачтено' : 'повтори'}<br>
       ${esc(data.guides[p.id].question)}<br>${esc(p.sub)}</p>`).join('')}</details>` : '';
     display('МАРШРУТ · ' + t.title, 'Проверь себя на примере',
-      `${review}<p>${esc(g.question)}</p><div id="learnTry"></div>
+      `${optional ? `<p class="learn-path">Основы Swift: ${intro.count}/${data.start.length} · Разминка: <span id="learnWarmStatus">${m['drill.opt'] ? 'выполнена' : 'впереди'}</span> · Новая задача: ${m['solo.opt'] ? 'решена без подсказок (самооценка)' : 'впереди'}</p>` : ''}
+       ${review}<p>${esc(g.question)}</p><div id="learnTry"></div>
+       ${optional ? `<div class="learn-actions">${action('learnTransfer', m['solo.opt'] ? 'К новой задаче →' : 'Попробовать новую задачу →', true)}</div>
+       <p>Попробуй решить без подсказок. Если пока трудно, вернись к шагам практики. Разминка и разбор не заменяют самостоятельную попытку.</p>` : ''}
        <h3>Как пройти тему</h3>
        <ol><li>Разбери пример урока. Перед запуском предскажи результат.</li>
        <li>Ступени 1–4. Разбери код, допиши своё решение, найди ошибку.</li>
@@ -155,15 +211,26 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
        <p>По памяти · ${t.legacy ? 'перенесено из старого курса' : t.status === 'done' ? 'зачтено' : 'в работе'}<br>
        Применил сам · ${m['solo.'+t.id] ? 'да' : 'пока нет'}</p>
        <p>Самооценка. Для отметки «Применил сам» реши новую задачу банка с первой попытки без подсказок, открой ключ для сверки и выбери «Вспомнил».</p>
-       ${project(t)}<div class="learn-actions">${action('learnBasics','Swift с нуля')}${action('learnBank','К банку задач →')}</div>`);
-    exercise(el('learnTry'), g, () => record('drill.'+t.id));
+       ${project(t)}<div class="learn-actions">${action('learnBasics', intro.next >= 0 ? 'К основам Swift' : 'Повторить основы Swift')}${action('learnBank','К банку задач →')}</div>`);
+    const transfer = el('learnTransfer');
+    if (transfer) {
+      transfer.disabled = !m['drill.opt'] && !m['solo.opt'];
+      transfer.onclick = () => { panel.close(); openBank(true); };
+    }
+    exercise(el('learnTry'), g, () => {
+      record('drill.' + t.id);
+      if (transfer) { transfer.disabled = false; el('learnWarmStatus').textContent = 'выполнена'; }
+    }, optional ? 'drill.opt' : null);
     el('learnRead').onclick = () => panel.close();
     el('learnPractice').onclick = () => { panel.close(); openPractice(); };
-    el('learnBasics').onclick = () => start();
+    el('learnBasics').onclick = () => {
+      const m = marks(), firstMissing = data.start.findIndex((_, i) => !m['intro.' + i]);
+      start(firstMissing < 0 ? 0 : firstMissing);
+    };
     el('learnBank').onclick = () => { panel.close(); openBank(); };
   }
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-learn="start"]')) start();
+    if (e.target.closest('[data-learn="start"]')) continueRoute();
   });
   const fresh = (id, stats) => !(stats.ok || stats.no || stats.last || marks()['seen.'+id]);
   return {start, refresh, project, route, fresh, record, marks,
