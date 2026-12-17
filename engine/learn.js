@@ -1,6 +1,6 @@
 /* Guided study runs independently of the memory and review schedule.
    A guide only receives the assignment, never its solution. */
-function createStudy({data, store, esc, openFirst, openBank, openPractice, prerequisites, strictOn}) {
+function createStudy({data, state, esc, openFirst, openBank, openPractice, prerequisites, strictOn}) {
   const panel = document.createElement('dialog');
   panel.id = 'learn';
   panel.setAttribute('aria-labelledby', 'learnTitle');
@@ -13,18 +13,20 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   el('learnClose').onclick = () => panel.close();
   panel.addEventListener('keydown', e => e.stopPropagation());
   panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
-  const marks = () => store.get('pm.learn', {});
-  // A local draft is not a grade. Keep it out of export and Gist until the sync model is ready.
-  const drafts = () => store.get('pm.studyDraft', {});
-  const draftOf = key => {
-    const value = drafts()[key];
-    return typeof value === 'string' ? value.slice(0, 1000) : '';
-  };
-  function saveDraft(key, value) {
-    const next = {...drafts()};
-    if (value) next[key] = value.slice(0, 1000);
-    else delete next[key];
-    store.set('pm.studyDraft', next);
+  const marks = () => state.get('marks');
+  // Local draft contents stay out of export and Gist.
+  const draftOf = key => state.get('drafts')[key] || '';
+  const saveDraft = (key,value) => state.set('drafts',key,value ? value.slice(0,1000) : null);
+  function bindDraft(input, key, initial='', afterEdit=()=>{}) {
+    const read=()=>draftOf(key) || initial;
+    input.value=read();
+    let edited=false;
+    state.ready.then(()=>{ if (!edited && input.isConnected) input.value=read(); });
+    input.addEventListener('input',()=>{
+      edited=true;
+      saveDraft(key,input.value);
+      afterEdit();
+    });
   }
   const introState = (m = marks()) => ({
     count: data.start.filter((_, i) => m['intro.' + i]).length,
@@ -33,7 +35,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   function record(key) {
     const m = marks();
     if (m[key]) return;
-    store.set('pm.learn', {...m, [key]: Date.now()});
+    state.set('marks', key, Date.now());
     refresh();
   }
   function display(tag, title, html) {
@@ -55,14 +57,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       <p role="status" id="learnFeedback"></p>
       ${action('learnExplain', 'Показать разбор примера')}`;
     const input = el('learnInput');
-    if (draftKey) {
-      input.value = draftOf(draftKey);
-      input.addEventListener('input', () => {
-        const updatedEntry = draftKey === 'intro.0' && Boolean(draftOf(draftKey)) !== Boolean(input.value);
-        saveDraft(draftKey, input.value);
-        if (updatedEntry) refresh();
-      });
-    }
+    if (draftKey) bindDraft(input, draftKey, '', draftKey === 'intro.0' ? refresh : undefined);
     const explanation = () => {
       el('learnFeedback').textContent = item.answer + ' — ' + item.why;
       el('learnExplain').hidden = true;
@@ -246,17 +241,14 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
        ${output ? '<p>Пояснение сайт не оценивает. Совпадение вывода не означает зачёт решения.</p>' : ''}
        ${action('learnPreBack','Вернуться без замены')}`);
     const value = el('learnPreAnswer'), why = el('learnPreWhy'), note = el('learnPreResult');
-    value.value = draftOf(key) || (output ? '' : currentAnswer.slice(0, 1000));
-    if (why) why.value = draftOf(key + '.why');
-    function onEdit() {
-      saveDraft(key, value.value);
-      if (why) saveDraft(key + '.why', why.value);
+    function syncForm() {
       note.textContent = '';
       el('learnPreCopy').disabled = !value.value.trim() && !(why && why.value.trim());
     }
-    value.oninput = onEdit;
-    if (why) why.oninput = onEdit;
-    el('learnPreCopy').disabled = !value.value.trim() && !(why && why.value.trim());
+    bindDraft(value, key, output ? '' : currentAnswer.slice(0, 1000), syncForm);
+    if (why) bindDraft(why, key + '.why', '', syncForm);
+    syncForm();
+    state.ready.then(()=>{ if (value.isConnected && !note.textContent) syncForm(); });
     el('learnPreBack').onclick = () => panel.close();
     el('learnPreCopy').onclick = () => {
       onUse(value.value + (why && why.value.trim() ? '\n\n' + why.value : ''));
@@ -291,8 +283,10 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   document.addEventListener('click', e => {
     if (e.target.closest('[data-learn="start"]')) continueRoute();
   });
+  state.ready.then(refresh);
   const fresh = (id, stats) => !(stats.ok || stats.no || stats.last || marks()['seen.'+id]);
   return {start, refresh, project, route, fresh, record, marks, precheck,
+    reloadMarks:state.replaceMarksFromLegacy,
     hint(topic, task, bank, step) {
       if (strictOn()) return;
       if (bank) record('seen.'+task.id);

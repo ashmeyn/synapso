@@ -266,7 +266,15 @@ const hot = new Uint8Array(N);
 let IMPORTED = store.get("pm.imported", {}), KNOWN = store.get("pm.known", {}), SKIP = store.get("pm.skip", {});
 let checkMode = null, forceStep = -1;
 const study = createStudy({
-  data: DATA, store, esc, strictOn,
+  data: DATA, esc, strictOn,
+  state: createLocalStudyState({
+    readLegacy: key=>localStorage.getItem(key),
+    writeLegacy(key, value){
+      localStorage.setItem(key,JSON.stringify(value)); askPersist();
+      if(key==="pm.learn") progDirty=true;
+    },
+    reportLoss: saveFailed
+  }),
   prerequisites(id){ return prereqsOf(id).map(p=>topics[TIDX[p]]); },
   openPractice(){
     const t=topics[current], p=progressOf(t.id);
@@ -2418,7 +2426,7 @@ const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volF
 let lastSnapshot=null;
 function progressKeys(){ const r=[]; try{ for(let k=0;k<localStorage.length;k++){ const key=localStorage.key(k); if(key && key.startsWith("pm.") && !DEVICE_KEYS.has(key)) r.push(key); } }catch(e){} return r; }
 function takeSnapshot(){ const o={}; progressKeys().forEach(k=>{ try{ o[k]=localStorage.getItem(k); }catch(e){} }); return o; }
-function reloadState(){ study.refresh(); IMPORTED=store.get("pm.imported",{}); KNOWN=store.get("pm.known",{}); SKIP=store.get("pm.skip",{}); LEGACY=store.get("pm.legacy",{}); migrateHonest(); outSt=null; rootsSt=null; refreshProgress(); refreshRun(); refreshBackupNote(); }
+function reloadState(){ study.reloadMarks(); study.refresh(); IMPORTED=store.get("pm.imported",{}); KNOWN=store.get("pm.known",{}); SKIP=store.get("pm.skip",{}); LEGACY=store.get("pm.legacy",{}); migrateHonest(); outSt=null; rootsSt=null; refreshProgress(); refreshRun(); refreshBackupNote(); }
 function restoreSnapshot(snap){ progressKeys().forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} }); Object.entries(snap).forEach(([k,v])=>{ try{ localStorage.setItem(k,v); }catch(e){} }); reloadState(); }
 function topicCount(map){ return Object.keys(map).filter(k=>k.indexOf("pm.steps.")===0 && map[k] && map[k]!=="{}").length; }
 function checkImport(obj){

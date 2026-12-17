@@ -19,7 +19,7 @@ Data shape (what the engine reads from __DATA__):
   tasks, cases, ref = base/*.json
   bank         = base/bank.json + content/bank/*.bank.json in file-name order (zz-live goes last on purpose); check? as in steps
 """
-import glob, html, json, os, re, shutil, sys
+import glob, hashlib, html, json, os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P = lambda *a: os.path.join(ROOT, *a)
@@ -248,9 +248,34 @@ def main():
     # index.html: full document for GitHub Pages (without <!doctype> the browser falls back to quirks mode)
     open(P('dist', 'artifact.html'), 'w').write(out)
     open(P('dist', 'index.html'), 'w').write('<!doctype html>\n<html lang="ru">\n<head>\n' + out.replace('<title>', ICON_TAGS + '<title>', 1).replace('<div', '</head>\n<body>\n<div', 1) + '\n</body>\n</html>\n')
+    # Only the standalone Pages document registers the service worker; not the lab or downloaded file:// HTML.
+    page_file = P('dist', 'index.html')
+    with open(page_file, encoding='utf-8') as f:
+        page_html = f.read()
+    register = '''<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' ||
+    (location.protocol === 'http:' && ['localhost','127.0.0.1'].includes(location.hostname)))) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}), {once:true});
+}
+</script>
+'''
+    with open(page_file, 'w', encoding='utf-8') as f:
+        body, closing, tail = page_html.rpartition('</body>')
+        assert closing, 'Pages: closing body missing'
+        f.write(body + register + closing + tail)
     # Pages only: home-screen icon, favicon and manifest next to index.html (the lab artifact has the host's own icon)
     for f in ICON_FILES: shutil.copyfile(P('engine', 'icons', f), P('dist', f))
     with open(P('dist', 'manifest.webmanifest'), 'w') as fh: json.dump(MANIFEST, fh, ensure_ascii=False, indent=1)
+    with open(P('engine','sw.js'), encoding='utf-8') as f:
+        worker = f.read()
+    with open(page_file, 'rb') as f:
+        page_hash = hashlib.sha256(f.read()).hexdigest()
+    version = hashlib.sha256((page_hash + worker).encode('utf-8'))
+    for filename in ['manifest.webmanifest', *ICON_FILES]:
+        with open(P('dist', filename), 'rb') as f:
+            version.update(f.read())
+    with open(P('dist', 'sw.js'), 'w', encoding='utf-8') as f:
+        f.write(worker.replace('__SYN_CACHE_VERSION__', version.hexdigest()[:20]).replace('__SYN_HTML_SHA256__', page_hash))
     n_lessons = sum(1 for c in d['content'].values() if 'lesson' in c)
     print(f'built dist/index.html · {len(d["content"])} topics · {n_lessons} lessons · {len(d["bank"])} bank tasks · {len(out)//1024} KB')
     if '--check' in sys.argv:
