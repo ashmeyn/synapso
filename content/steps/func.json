@@ -4,7 +4,20 @@
   "title": "Ступень 1. Предскажи вызов",
   "prompt": "Какие два вызова корректны и что вернёт каждый? Объясни внешнюю метку.",
   "code": "func totalMinutes(for durations: [Int], bufferMinutes: Int = 0) -> Int {\n    durations.reduce(0, +) + bufferMinutes\n}\nprint(totalMinutes(for: [25, 40]))\nprint(totalMinutes(for: [25, 40], bufferMinutes: 10))",
-  "key": "65 и 75. `for` — обязательная внешняя метка первого аргумента; запас времени по умолчанию 0, во втором вызове добавляются 10 минут."
+  "key": "65 и 75. `for` — обязательная внешняя метка первого аргумента; запас времени по умолчанию 0, во втором вызове добавляются 10 минут.",
+  "check": {
+   "for": "e3dd7b7934",
+   "outs": [
+    [
+     "65",
+     "75"
+    ]
+   ],
+   "why": [
+    "При вызове без запаса к 25 и 40 прибавляется 0.",
+    "Второй вызов добавляет к той же сумме 10."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +52,30 @@
   "title": "Ступень 6. Передай функцию как значение",
   "prompt": "Сохрани функцию totalMinutes(for:bufferMinutes:) в переменной calculator и вызови её с массивом и запасом времени.",
   "code": "func totalMinutes(for durations: [Int], bufferMinutes: Int = 0) -> Int? {\n    guard bufferMinutes >= 0 else { return nil }\n    return durations.reduce(0, +) + bufferMinutes\n}\n// Тип переменной: ([Int], Int) -> Int?",
-  "key": "let calculator: ([Int], Int) -> Int? = totalMinutes(for:bufferMinutes:)\nlet check = calculator([25, 40], 10)\n\nФункция — значение с типом входов и выхода. Значение по умолчанию работает при прямом вызове по имени, но у переменной-функции нужно передать оба аргумента."
+  "key": "let calculator: ([Int], Int) -> Int? = totalMinutes(for:bufferMinutes:)\nlet check = calculator([25, 40], 10)\n\nФункция — значение с типом входов и выхода. Значение по умолчанию работает при прямом вызове по имени, но у переменной-функции нужно передать оба аргумента.",
+  "check": {
+   "for": "7c26ad4f9a",
+   "must": [
+    {
+     "pat": [
+      "totalMinutes ( for : bufferMinutes : )",
+      "= totalMinutes"
+     ],
+     "ask": "Сохранил ли ты действие без немедленного вызова?",
+     "miss": "Проверь этот момент в своём варианте. Сохранил ли ты действие без немедленного вызова?"
+    },
+    {
+     "pat": [
+      "calculator ("
+     ],
+     "ask": "Передаёшь ли ты при вызове оба значения без меток?",
+     "miss": "Проверь этот момент в своём варианте. Передаёшь ли ты при вызове оба значения без меток?"
+    }
+   ],
+   "swift": {
+    "prelude": "func totalMinutes(for durations: [Int], bufferMinutes: Int = 0) -> Int? {\n    guard bufferMinutes >= 0 else { return nil }\n    return durations.reduce(0, +) + bufferMinutes\n}"
+   }
+  }
  },
  {
   "id": "s7",

@@ -24,6 +24,9 @@ async function unit(s) {
   await s.check('steps: best mark per step, union', same(P(r.map, 'pm.steps.opt'), { s1: 'ok', s2: 'ok', s3: 'no', s4: 'ok' }), r.map);
   r = merge(J({ 'pm.grade.opt': { s1: 'part', s2: 'ok' } }), J({ 'pm.grade.opt': { s1: 'ok', s2: 'no', s3: 'part' } }));
   await s.check('grades: ok > part > no', same(P(r.map, 'pm.grade.opt'), { s1: 'ok', s2: 'ok', s3: 'part' }), r.map);
+  r = merge(J({ 'pm.learn': { 'intro.0': 10, 'seen.q': 2 } }), J({ 'pm.learn': { 'intro.0': 5, 'solo.opt': 20 } }));
+  await s.check('guide marks merge as a union and preserve first exposure',
+    same(P(r.map, 'pm.learn'), { 'intro.0': 5, 'seen.q': 2, 'solo.opt': 20 }), r.map);
   // symmetric: same result whichever side is local
   const A = J({ 'pm.steps.x': { s1: 'ok', s2: 'no' } }), B = J({ 'pm.steps.x': { s1: 'no', s2: 'ok' } });
   await s.check('steps: merge is symmetric', merge(A, B).map['pm.steps.x'] === merge(B, A).map['pm.steps.x']);

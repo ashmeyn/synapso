@@ -1,6 +1,6 @@
 // Autocheck engine (engine/check.js) over the research stand: 800 labelled answers to 100 tasks (Node, no browser).
 // The stand is the regression net of the engine: a change may not add a false «верно», and may not lose recognised answers.
-// Rubrics: pilot topics take them from content/ (the real `check` fields), the other stand topics from research/autocheck/stand/rubrics
+// Rubrics: topics with published checks take them from content/ (the real `check` fields), the other stand topics from research/autocheck/stand/rubrics
 // with the items the build guard would reject removed.
 'use strict';
 const fs = require('fs');
@@ -44,7 +44,7 @@ function load() {
   const rows = [];
   for (const f of fs.readdirSync(path.join(STAND, 'cands')).sort()) {
     const topic = f.replace('.json', ''), tasks = JSON.parse(fs.readFileSync(path.join(STAND, 'tasks', f), 'utf8'));
-    const fromContent = PILOT.includes(topic) ? contentChecks(topic) : {};   // until a topic has `check` fields, its stand rubrics are used
+    const fromContent = contentChecks(topic);   // until a topic has `check` fields, its stand rubrics are used
     const checks = Object.keys(fromContent).length ? fromContent : standChecks(topic, tasks);
     JSON.parse(fs.readFileSync(path.join(STAND, 'cands', f), 'utf8')).forEach((c, n) => {
       const t = tasks.find(x => x.id === c.task); if (!t) return;

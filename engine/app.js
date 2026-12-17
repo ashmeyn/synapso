@@ -265,6 +265,23 @@ let curIdx = 0, hotList = [], routeAt = 0;
 const hot = new Uint8Array(N);
 let IMPORTED = store.get("pm.imported", {}), KNOWN = store.get("pm.known", {}), SKIP = store.get("pm.skip", {});
 let checkMode = null, forceStep = -1;
+const study = createStudy({
+  data: DATA, store, esc, strictOn,
+  prerequisites(id){ return prereqsOf(id).map(p=>topics[TIDX[p]]); },
+  openPractice(){
+    const t=topics[current], p=progressOf(t.id);
+    const k=DATA.content[t.id].steps.findIndex(s=>p[s.id]!=="ok");
+    stepIdx=t.due || checkMode===t.id ? 6 : Math.max(0,k);
+    bankIdx=-1;
+    renderPractice();
+    setTab("practice");
+  },
+  openFirst(){ doOpen(0, "theory"); },
+  openBank(){ bankIdx=pickBank(topics[current].id, null, true); renderPractice(); setTab("practice"); }
+});
+document.addEventListener("click", e=>{
+  if(e.target.closest("[data-study-route]") && current>=0 && !strictLocked()) study.route(topics[current]);
+});
 function topicProgress(id){ const c=DATA.content[id]; const steps=c?c.steps:[]; const p=progressOf(id); return {ok:steps.filter(x=>p[x.id]==="ok").length, total:steps.length, p, steps}; }
 /* honest status (02.11): a topic is "done" only after step 7 recalled from memory (pm.recall.<id>) AND the «Выгрузка»
    (pm.out.<id>) passed. Topics that were done by the old rule (5 of 7 steps / «Уже знаю» / old import) are kept once
@@ -298,9 +315,9 @@ function srsHold(id){ const r=srsOf(id)||{stage:0,lapses:0}; r.due=Date.now()+DA
 function srsGrade(id, v){ v==="ok" ? srsPass(id) : v==="part" ? srsHold(id) : srsFail(id); }
 const GATE_CHARS=12, GATE_WORDS=6;
 function plural(n, f){ const a=n%10, b=n%100; return f[(a===1&&b!==11)?0:(a>=2&&a<=4&&(b<10||b>=20))?1:2]; }
-/* how much is still missing before the key may open: written answers need 12 non-space characters, oral ones 6 words */
-function answerLeft(v, oral){ const s=String(v||""); return oral ? Math.max(0, GATE_WORDS-(s.match(/[\p{L}\p{N}_]{2,}/gu)||[]).length) : Math.max(0, GATE_CHARS-s.replace(/\s/g,"").length); }
-function gateText(v, oral){ const n=answerLeft(v, oral); return n ? "Ключ откроется после ответа · ещё "+n+" "+(oral?plural(n,["слово","слова","слов"]):plural(n,["знак","знака","знаков"])) : ""; }
+/* how much is still missing before the key may open: written answers need up to 12 non-space characters, oral ones 6 words */
+function answerLeft(v, oral, minChars=GATE_CHARS){ const s=String(v||""); return oral ? Math.max(0, GATE_WORDS-(s.match(/[\p{L}\p{N}_]{2,}/gu)||[]).length) : Math.max(0, minChars-s.replace(/\s/g,"").length); }
+function gateText(v, oral, minChars){ const n=answerLeft(v, oral, minChars); return n ? "Ключ откроется после ответа · ещё "+n+" "+(oral?plural(n,["слово","слова","слов"]):plural(n,["знак","знака","знаков"])) : ""; }
 function srsPass(id){ fxLog("SRS","NODE://"+id.toUpperCase()+" · ПОВТОР ЗАСЧИТАН"); const r=srsOf(id)||{stage:0,lapses:0}; r.stage=Math.min(SRS_DAYS.length-1, r.stage+1); r.due=Date.now()+SRS_DAYS[r.stage]*DAY; store.set("pm.srs."+id, r); }
 function srsFail(id){ fxLog("SRS","NODE://"+id.toUpperCase()+" · ЛЕСЕНКА СБРОШЕНА"); const r=srsOf(id)||{stage:0,lapses:0}; r.stage=0; r.lapses=(r.lapses||0)+1; r.due=Date.now()+DAY; store.set("pm.srs."+id, r); }
 function errList(id){ return store.get("pm.err."+id,[]).filter(x=>x && typeof x==="object"); }
@@ -817,8 +834,9 @@ function refreshProgress(){
 let plEl=null, plOpen=null, plScroll=0;
 function plistBuild(){
   plEl=document.createElement("section"); plEl.id="plist"; plEl.className="plist"; plEl.hidden=true; plEl.setAttribute("aria-label","Список тем");
-  plEl.innerHTML=`<div class="pl-top"><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
+  plEl.innerHTML=`<div class="pl-top"><button type="button" class="learn-link" data-learn="start">Swift с нуля</button><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
   mainEl.appendChild(plEl);
+  study.refresh();
   const acts=$("plActs"); ["runBtn","mixBtn","srchBtn"].forEach(id=>{ const b=$(id); if(b) acts.appendChild(b); });
   const sk=$("streak"); if(sk) $("plProg").before(sk);   /* phone: the streak lives in the list header, not in the ≡ menu */
   const tc=$("tab-cheat"); if(tc){ tc.textContent="Шпарг."; tc.setAttribute("aria-label","Шпаргалка"); }
@@ -1114,10 +1132,13 @@ document.querySelector(".tabs").addEventListener("keydown",e=>{
   if(e.key==="ArrowLeft"){ setTab(order[(k+3)%4]); $("tab-"+activeTab).focus(); }
 });
 
+function learnRoute(){
+  return '<button type="button" class="learn-link" data-study-route>Маршрут и разминка →</button>';
+}
 function lessonHTML(L){
   const body=list=>list.map(n=> n.t==="p" ? `<p>${n.html}</p>` : n.t==="ul" ? `<ul>${n.items.map(x=>`<li>${x}</li>`).join("")}</ul>` : n.t==="note" ? `<div class="lnote">${n.html}</div>` : `<pre class="lcode"><code>${hl(n.code)}</code></pre>`).join("");
   const sec=(x,k,deep)=>`<section class="tb${deep?" deep":""}${/^Аналогия/.test(x.h)?" analogy":""}${/^Проверь себя/.test(x.h)?" check":""}"><h3><i>${deep?"+":""}${String(k+1).padStart(2,"0")}</i>${x.h}</h3>${body(x.body)}</section>`;
-  const mission = L.mission ? `<section class="tb mission"><div class="m-k">${L.mission}</div>${L.scenario?`<h2>${L.scenario}</h2>`:""}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>` : "";
+  const mission = L.mission ? `<section class="tb mission"><div class="m-k">${L.mission}</div>${learnRoute()}${L.scenario?`<h2>${L.scenario}</h2>`:""}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>` : "";
   return mission + L.base.map((x,k)=>sec(x,k,false)).join("") + (L.deeper.length?`<div class="deep-sep tb deep"><span>ГЛУБЖЕ</span></div>`:"") + L.deeper.map((x,k)=>sec(x,k,true)).join("");
 }
 function renderTheory(){
@@ -1162,7 +1183,7 @@ function renderEpisode(t, c, L, nextI){
   const body=list=>list.map(n=> n.t==="p" ? `<p>${n.html}</p>` : n.t==="ul" ? `<ul>${n.items.map(x=>`<li>${x}</li>`).join("")}</ul>` : n.t==="note" ? `<div class="lnote">${n.html}</div>` : `<pre class="lcode"><code>${hl(n.code)}</code></pre>`).join("");
   const sec=(x,k)=>`<section class="ep-card tb${deep?" deep":""}${/^Аналогия/.test(x.h)?" analogy":""}${/^Проверь себя/.test(x.h)?" check":""}"><h3><i>${deep?"+":""}${String(k+1).padStart(2,"0")}</i>${x.h}</h3>${body(x.body)}</section>`;
   const cards=[];
-  if(!deep && L.mission) cards.push(`<section class="ep-card tb mission"><div class="m-k">${L.mission}</div>${L.scenario?`<h2>${L.scenario}</h2>`:""}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>`);
+  if(!deep && L.mission) cards.push(`<section class="ep-card tb mission"><div class="m-k">${L.mission}</div>${learnRoute()}${L.scenario?`<h2>${L.scenario}</h2>`:""}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>`);
   (deep ? L.deeper : L.base).forEach((x,k)=>cards.push(sec(x,k)));
   const outBtn = qn ? (outPass ? `<button class="ghostbtn" type="button" id="toOut">ВЫГРУЗКА ✓ · ПРОЙТИ ЕЩЁ РАЗ</button>` : `<button class="cta" type="button" id="toOut">ВЫГРУЗКА ▸ <small>${qn} ${plural(qn,["ВОПРОС","ВОПРОСА","ВОПРОСОВ"])} ПО ПАМЯТИ</small></button>`) : "";
   cards.push(`<section class="ep-card ep-end"><h3>${deep?"КОНЕЦ БОНУСА":"КОНЕЦ ЭПИЗОДА"}</h3>
@@ -1518,6 +1539,7 @@ function strictOn(){ return store.get("pm.strict", false)===true; }
 function strictLocked(){ const ta=$("ans"), kb=$("showKey");
   return strictOn() && mode==="topic" && activeTab==="practice" && !!ta && !!kb && !kb.dataset.open && (ta.value.trim().length>0 || practiceRecall); }
 function strictSync(){ const on=strictLocked();
+  if($("learnHint")) $("learnHint").hidden=strictOn() || !!$("showKey").dataset.open;
   ["theory","cheat"].forEach(n=>{ const b=$("tab-"+n); if(b){ b.classList.toggle("locked", on); on ? b.setAttribute("aria-disabled","true") : b.removeAttribute("aria-disabled"); } });
   const nt=$("strictNote"); if(nt && !on) nt.hidden=true; }
 function strictRefuse(e){ e.preventDefault(); e.stopImmediatePropagation(); strictSync();
@@ -1542,6 +1564,13 @@ function strictRefuse(e){ e.preventDefault(); e.stopImmediatePropagation(); stri
    self-grade and never replaces it: «неверно» closes «ВСПОМНИЛ» (unless disputed), «проверь» asks its questions first and
    a «mistake» answer closes «ВСПОМНИЛ»; the ladder still moves only by the learner's own press. One synchronous call per
    opened key — no timers, no loops, nothing in the background. Texts of a rubric are plain text: always esc(). */
+function studyCheckLabel(){
+  const b=$("learnCheck");
+  if(b){
+    b.textContent=ackOn() ? "Автопроверка вкл" : "Автопроверка выкл";
+    b.setAttribute("aria-pressed", String(ackOn()));
+  }
+}
 function ackOn(){ return store.get("pm.autocheck", false)===true; }
 const ACK_NAME={ok:"ВЕРНО", no:"НЕВЕРНО", check:"ПРОВЕРЬ", unsure:"НЕ УВЕРЕН"};
 function ackSub(res, kind){
@@ -1599,7 +1628,7 @@ function ackLog(id, ref, st, self, answer){
   const b=document.createElement("button"); b.type="button"; b.className="fontbtn"; b.id="ackBtn";
   b.title="Сайт сам оценивает ответ в темах, где есть рубрика: верно, неверно, проверь, не уверен. Оценку всё равно ставишь ты";
   const label=()=>{ b.textContent="АВТОПРОВЕРКА: "+(ackOn()?"ВКЛ":"ВЫКЛ"); b.classList.toggle("warn", ackOn()); };
-  b.addEventListener("click",()=>{ store.set("pm.autocheck", !ackOn()); label(); });
+  b.addEventListener("click",()=>{ store.set("pm.autocheck", !ackOn()); label(); studyCheckLabel(); });
   after.parentNode.insertBefore(b, after); label();
   /* one button for the monthly review: the whole journal as a file (the progress export carries it too) */
   const x=document.createElement("button"); x.type="button"; x.className="fontbtn"; x.id="ackExport";
@@ -1655,6 +1684,9 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const rec = recallOf(t.id), outP = !!(outOf(t.id)||{}).pass;
   const s7note = !inBank && s.id==="s7" && !blind && rec && rec.pass && !outP && outQs(t.id).length
     ? `<div class="s7note">Ступень 7 по памяти засчитана · для «освоено» осталась Выгрузка <button type="button" class="textbtn" id="s7out">К ВЫГРУЗКЕ ▸</button></div>` : "";
+  // A short prediction such as 65 / 75 must fit without padding. Never consult the typed value to set the threshold.
+  const limit = s.check && s.check.outs ? Math.max(1, Math.min(GATE_CHARS,
+    ...s.check.outs.map(lines=>lines.join("").replace(/\s/g,"").length))) : GATE_CHARS;
   const bst = inBank ? bankStat(s.id) : null;
   pane.innerHTML = `<div class="ladder">${ladder}</div>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
@@ -1668,10 +1700,16 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
         <label for="ans">${oral ? "ОТВЕТ СВОИМИ СЛОВАМИ" : "ТВОЙ ОТВЕТ"}</label>
         <div class="ed" id="ed"><pre class="ed-hl" id="edHl" aria-hidden="true" hidden></pre><textarea id="ans" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="${oral ? "Объясни, как на собесе: что → почему → последствия" : "> пиши по памяти"}">${esc(saved)}</textarea></div>
         ${oral ? `<div class="ed-tip"><button type="button" class="textbtn" id="keySnd"></button></div>` : `<div class="ed-tip"><span class="ed-keys">Tab — отступ · скобки закрываются сами · Ctrl+Enter — ключ</span> <button type="button" class="textbtn" id="keySnd"></button></div>`}
+        <div id="learnHelp">
+          ${!blind && (inBank || s.id!=="s7") ? '<button id="learnHint" type="button" class="learn-link">С чего начать?</button>' : '<small>Без подсказок · восстанови по памяти</small>'}
+          ${s.check ? '<button id="learnCheck" type="button" class="learn-link" title="Общая настройка. Вердикт появится после открытия ключа."></button>' : ''}
+          <small id="learnStatus"></small>
+          ${s.check && s.check.outs ? '<small>Сначала вывод построчно, затем объяснение.</small>' : ''}
+        </div>
         <div class="row-actions">
-          <button type="button" class="textbtn" id="showKey" ${answerLeft(saved,oral)?"disabled":""}>ПОКАЗАТЬ КЛЮЧ</button>
+          <button type="button" class="textbtn" id="showKey" ${answerLeft(saved,oral,limit)?"disabled":""}>ПОКАЗАТЬ КЛЮЧ</button>
           <button type="button" class="textbtn dunno" id="dunno">НЕ ЗНАЮ — ПОКАЖИ</button>
-          <span class="gate" id="gate">${gateText(saved,oral)}</span>
+          <span class="gate" id="gate">${gateText(saved,oral,limit)}</span>
         </div>
       </div>
       <div id="keyBox"></div>
@@ -1682,10 +1720,25 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   pane.querySelectorAll(".rung[data-step]").forEach(b=>b.addEventListener("click",()=>{ stepIdx=+b.dataset.step; bankIdx=-1; renderPractice(); startTyping("practice"); }));
   if($("bankRung")) $("bankRung").addEventListener("click",()=>{ if(bankIdx<0) bankIdx=pickBank(t.id); renderPractice(); startTyping("practice"); });
   if(inBank){
-    $("bankNext").addEventListener("click",()=>{ bankIdx=pickBank(t.id, s.id); renderPractice(); startTyping("practice"); });
+    $("bankNext").addEventListener("click",()=>{ bankIdx=(bankIdx+1)%bank.length; renderPractice(); startTyping("practice"); });
     $("bankPrev").addEventListener("click",()=>{ bankIdx=(bankIdx-1+bank.length)%bank.length; renderPractice(); startTyping("practice"); });
   }
   const ta=$("ans"), kb=$("showKey"), gate=$("gate");
+  const hint=$("learnHint"), status=$("learnStatus");
+  function studyStatus(){
+    status.textContent = study.marks()["solo."+t.id] ? "Применил сам ✓" :
+      inBank ? (study.fresh(s.id, bst) ? "Новая · попробуй без помощи" : "Тренировка с разбором") : "";
+  }
+  studyStatus();
+  if($("learnCheck")){
+    studyCheckLabel();
+    $("learnCheck").onclick=()=>$("ackBtn").click();
+  }
+  if(hint){
+    hint.hidden=strictOn();
+    hint.onclick=()=>{ study.hint(t, s, inBank, stepIdx); studyStatus(); };
+  }
+  let independent=false;
   pane.classList.remove("typing"); nextPrompt(pane);
   ta.addEventListener("focus",()=>{ if(!pane.classList.contains("typing")){ pane.classList.add("typing"); fitCode(true); } });
   pane.querySelector(".p-code").addEventListener("pointerdown",()=>{ if(pane.classList.contains("typing")){ pane.classList.remove("typing"); fitCode(true); } });
@@ -1708,7 +1761,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   if(useSkb){ ta.setAttribute("inputmode","none"); pane.classList.add("skbm"); } else pane.classList.remove("skbm");
   /* phone: «Ключ» before the answer is long enough — stay in typing mode, the key button shows what is missing */
   const gateFlash=()=>pane.querySelectorAll('[data-k="key"],[data-s="key"]').forEach(b=>{ if(b.dataset.lab==null) b.dataset.lab=b.textContent;
-    const n=answerLeft(ta.value,oral); b.textContent="ещё "+n; b.classList.add("gflash"); clearTimeout(b._gt);
+    const n=answerLeft(ta.value,oral,limit); b.textContent="ещё "+n; b.classList.add("gflash"); clearTimeout(b._gt);
     b._gt=setTimeout(()=>{ b.textContent=b.dataset.lab; b.classList.remove("gflash"); },1600); });
   const doAct=v=>{
     if(v==="done"){ ta.blur(); exitKb(); return; }
@@ -1740,12 +1793,17 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     bar.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) act(b); });
   })();
   ta.addEventListener("input",()=>{ if(kb.dataset.open) return;   /* after the key nothing is saved: the stored answer is the one given before it */
-    store.set(ansKey, ta.value); kb.disabled=answerLeft(ta.value,oral)>0; gate.textContent=gateText(ta.value,oral); strictSync(); });
+    store.set(ansKey, ta.value); kb.disabled=answerLeft(ta.value,oral,limit)>0; gate.textContent=gateText(ta.value,oral,limit); strictSync(); });
   if($("s7out")) $("s7out").addEventListener("click",()=>openOut());
   $("dunno").addEventListener("click",()=>{ if(kb.dataset.open) return; showKeyNow(true); });
   kb.addEventListener("click",()=>{ if(!kb.disabled) showKeyNow(false); });
   let chk=null;   /* автопроверка: the verdict of this opened key (null — setting off, no rubric, «не знаю») */
   function showKeyNow(dunno){
+    if(inBank) {
+      independent=!dunno && study.fresh(s.id, bst);
+      study.record("seen."+s.id);
+      status.textContent=independent ? "Без помощи · оцени попытку по ключу" : "Тренировка с разбором";
+    }
     kb.dataset.open="1"; $("dunno").hidden=true; kb.hidden=true;
     if(blind || redo) store.set(ansKey, "");   /* the key has been seen: the next review starts empty again */
     if(!inBank){ const sn=store.get("pm.seen."+t.id, {}); if(!sn[s.id]){ sn[s.id]=Date.now(); store.set("pm.seen."+t.id, sn); } }
@@ -1784,6 +1842,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     if(chk && !silent && !stay){ ackLog(t.id, s.id, chk, v, ta.value); chk=null; }
     if(pendingRun===dayKey()){ pendingRun=null; finishRunDay(); }
     if(inBank){
+      if(v==="ok" && independent && !stay && !silent) study.record("solo."+t.id);
       fxLog(v==="ok"?"OK":"FAIL", "BANK://"+s.id.toUpperCase()+(v==="ok"?" · РЕШЕНО":" · В ЖУРНАЛ")); const st=bankStat(s.id); st[v==="ok"?"ok":"no"]++; st.last=Date.now(); store.set("pm.bank."+s.id, st);
       if(v==="ok"){ burst(current, 12); sfx.ok(); } else { sfx.no(); } if(v!=="ok") logErr(t.id, s.title+": "+s.prompt, v==="part" ? "Банк задач: частично — сверить с ключом." : "Банк задач: не вышло — разобрать по ключу.");
       if(v==="no") backFail("b", t.id, s.id, bankEq(s)); else if(v==="ok") backPass(backKey("b", t.id, s.id));
@@ -1843,9 +1902,21 @@ function renderCheat(){
 function tasksFor(id){ return DATA.tasks.filter(x=>x.topics.includes(id)); }
 function bankFor(id){ return DATA.bank.filter(x=>x.topics.includes(id)); }
 function bankStat(id){ return store.get("pm.bank."+id, {ok:0,no:0,last:0}); }
-function pickBank(id, exceptId){ const list=bankFor(id); if(!list.length) return -1;
-  const score=x=>{ const st=bankStat(x.id); return (st.ok*10) - (st.no*3) + (st.last? (st.last/1e13):0); };
-  let best=-1, bs=1e18; list.forEach((x,k)=>{ if(x.id===exceptId && list.length>1) return; const v=score(x); if(v<bs){bs=v;best=k;} }); return best; }
+function pickBank(id, exceptId, preferFresh=false){ const list=bankFor(id); if(!list.length) return -1;
+  // Prefer known prerequisites at equal practice history. Keep every task reachable.
+  const score=x=>{ const st=bankStat(x.id);
+    const later=x.topics.some(other=>other!==id && statusOf(other)!=="done");
+    const priority=id==="live" ? (x.id.startsWith("live-t") ? 0 : 1) : (later ? 1 : 0);
+    return priority + (st.ok*10) - (st.no*3) + (st.last? (st.last/1e13):0); };
+  const onlyNew=preferFresh && list.some(x=>study.fresh(x.id,bankStat(x.id)));
+  let best=-1, bs=Infinity;
+  list.forEach((x,k)=>{
+    if(x.id===exceptId && list.length>1 || onlyNew && !study.fresh(x.id,bankStat(x.id))) return;
+    const v=score(x);
+    if(v<bs){bs=v;best=k;}
+  });
+  return best;
+}
 function renderTasks(){
   const t=topics[current], pane=$("pane-tasks"); let list=tasksFor(t.id), note="";
   if(!list.length){
@@ -1854,7 +1925,7 @@ function renderTasks(){
     note = list.length ? `<p class="empty">Эта тема пока не входит в задания напрямую. Задания по ветке ${BRANCHES[t.b].code} · ${BRANCHES[t.b].name}:</p>` : `<p class="empty">Для этой ветки заданий пока нет.</p>`;
   }
 
-  pane.innerHTML = note + list.map((x,k)=>`<article class="task">
+  pane.innerHTML = study.project(t) + note + list.map((x,k)=>`<article class="task">
       <button type="button" class="task-h" aria-expanded="${k===0}" data-k="${k}"><h4>${esc(x.title)}</h4><span>${esc((x.source?x.source+" · ":"")+x.kind).toUpperCase()}</span></button>
       <div class="task-b" ${k===0?"":"hidden"}>
         ${x.source && DATA.cases[x.source] ? `<p class="case"><span class="lab">ФОРМАТ СОБЕСА</span>${esc(DATA.cases[x.source].format)}<br><span class="lab">ФОКУС</span>${esc(DATA.cases[x.source].focus)}</p>` : ""}
@@ -1975,6 +2046,7 @@ function renderItemCard(c){
     <p class="run-tip" id="runTip">Ответь вслух или про себя. Потом открой ответ.</p>
     <div class="run-acts" id="runActs"><button type="button" class="cta" id="runShow">ПОКАЗАТЬ ОТВЕТ</button></div>`;
   $("runShow").addEventListener("click",()=>{
+    if(c.it.k==="b") study.record("seen."+c.it.ref);
     $("runTip").outerHTML=`<div class="run-ans">${itemAnswer(v)}</div>`; $("runTopic").innerHTML=topicLine;
     $("runActs").innerHTML=`<button type="button" class="cta" id="runYes">ПОМНЮ</button><button type="button" class="ghostbtn" id="runNo">НЕ ВСПОМНИЛ</button>`;
     $("runYes").addEventListener("click",()=>{ sfx.ok(); backPass(c.bkey || backKey(c.it.k, c.it.t, c.it.ref)); runRes.push(true); flash[c.i]=1.6; burst(c.i,10); refreshProgress(); runIdx++; renderRun(); });
@@ -2251,7 +2323,7 @@ function mergeProgress(local, incoming){
     if(/^pm\.err\./.test(key)){ if(!Array.isArray(a)||!Array.isArray(b)) return a; const seen=new Set(), r=[];
       a.concat(b).forEach(x=>{ const k=x && (num(x.at)+"|"+x.q); if(!x || seen.has(k)) return; seen.add(k); r.push(x); });
       return r.sort((x,y)=>num(y.at)-num(x.at)).slice(0,20); }
-    if(key==="pm.known" || key==="pm.legacy") return isObj(a)&&isObj(b) ? tsMap(a,b,minTs) : a;
+    if(key==="pm.known" || key==="pm.legacy" || key==="pm.learn") return isObj(a)&&isObj(b) ? tsMap(a,b,minTs) : a;
     if(key==="pm.skip") return isObj(a)&&isObj(b) ? tsMap(a,b,(x,y)=>Math.max(num(x),num(y))) : a;
     if(key==="pm.imported") return isObj(a)&&isObj(b) ? tsMap(a,b,(x,y)=>x==="done"||y==="done" ? "done" : x||y) : a;
     if(key==="pm.runs") return Array.isArray(a)&&Array.isArray(b) ? [...new Set(a.concat(b))].sort().slice(-120) : a;
@@ -2263,7 +2335,7 @@ function mergeProgress(local, incoming){
   /* key order does not matter: {s1,s2} and {s2,s1} are the same progress */
   const canon=v=>JSON.stringify(v, (k,x)=>isObj(x) ? Object.keys(x).sort().reduce((o,kk)=>(o[kk]=x[kk], o), {}) : x);
   /* an incoming value of the wrong kind for its key is skipped (it would break the engine that reads it); unknown keys pass */
-  const KIND=[[/^pm\.(steps|grade|srs|recall|out|outRun|roots|bank|seen)\./,"o"],[/^pm\.(known|legacy|skip|imported|honest|back)$/,"o"],
+  const KIND=[[/^pm\.(steps|grade|srs|recall|out|outRun|roots|bank|seen)\./,"o"],[/^pm\.(known|legacy|skip|imported|honest|back|learn)$/,"o"],
     [/^pm\.(err|outAns|chk)\./,"a"],[/^pm\.runs$/,"a"],[/^pm\.(ans|rans|bankAns|redo)\./,"s"],[/^pm\.(doneAt|rootsSkip)\./,"n"],[/^pm\.mapHint$/,"n"]];
   const kindOk=(key,v)=>{ const k=(KIND.find(x=>x[0].test(key))||[])[1];
     return !k || (k==="o" ? isObj(v) : k==="a" ? Array.isArray(v) : k==="s" ? typeof v==="string" : typeof v==="number"); };
@@ -2314,7 +2386,7 @@ const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volF
 let lastSnapshot=null;
 function progressKeys(){ const r=[]; try{ for(let k=0;k<localStorage.length;k++){ const key=localStorage.key(k); if(key && key.startsWith("pm.") && !DEVICE_KEYS.has(key)) r.push(key); } }catch(e){} return r; }
 function takeSnapshot(){ const o={}; progressKeys().forEach(k=>{ try{ o[k]=localStorage.getItem(k); }catch(e){} }); return o; }
-function reloadState(){ IMPORTED=store.get("pm.imported",{}); KNOWN=store.get("pm.known",{}); SKIP=store.get("pm.skip",{}); LEGACY=store.get("pm.legacy",{}); migrateHonest(); outSt=null; rootsSt=null; refreshProgress(); refreshRun(); refreshBackupNote(); }
+function reloadState(){ study.refresh(); IMPORTED=store.get("pm.imported",{}); KNOWN=store.get("pm.known",{}); SKIP=store.get("pm.skip",{}); LEGACY=store.get("pm.legacy",{}); migrateHonest(); outSt=null; rootsSt=null; refreshProgress(); refreshRun(); refreshBackupNote(); }
 function restoreSnapshot(snap){ progressKeys().forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} }); Object.entries(snap).forEach(([k,v])=>{ try{ localStorage.setItem(k,v); }catch(e){} }); reloadState(); }
 function topicCount(map){ return Object.keys(map).filter(k=>k.indexOf("pm.steps.")===0 && map[k] && map[k]!=="{}").length; }
 function checkImport(obj){
@@ -2604,12 +2676,13 @@ const sceneLoop = PHONE ? null : makeLoop(frame, now=>mode!=="topic" || now<scen
   $("inStartTxt").textContent = (doneN||startedN) ? "Продолжить обучение" : "Начать обучение";
   const stat="> НЕЙРОНОВ "+N+" · СИНАПСОВ "+edges.length+" · ОСВОЕНО "+doneN+"/"+T+(dueN?" · ПОВТОРОВ ЖДУТ: "+dueN:"");
   let k=0; const iv=setInterval(()=>{ k+=2; $("inStat").textContent=stat.slice(0,k); if(k>=stat.length) clearInterval(iv); }, 28);
+  study.refresh();
   const lab=document.querySelector(".in-lab"); lab.addEventListener("mouseenter",()=>scramble(lab));
   function syncSfx(){ $("inSfx").textContent = "ЗВУК · " + (sfx.on ? "ВКЛ" : "ВЫКЛ"); $("inSfx").classList.toggle("on", sfx.on); }
   $("inSfx").addEventListener("click",()=>{ sfx.toggle(); syncSfx(); if(typeof sfxLabel==="function") sfxLabel(); }); syncSfx();
   function start(){ if(mode!=="intro") return; sfx.open(); setMode("map"); }
   $("inStart").addEventListener("click", start);
-  window.addEventListener("keydown", e=>{ if(mode==="intro" && (e.key==="Enter" || e.key===" ") && !(e.target.closest && e.target.closest("input,textarea"))){ e.preventDefault(); start(); } });
+  window.addEventListener("keydown", e=>{ if(mode==="intro" && !(e.target.closest && e.target.closest("[data-learn]")) && (e.key==="Enter" || e.key===" ") && !(e.target.closest && e.target.closest("input,textarea"))){ e.preventDefault(); start(); } });
 })();
 layout(); resize();
 select(curIdx,false); focusOn(curIdx); theta=tTheta; phi=tPhi;

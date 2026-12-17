@@ -6,12 +6,6 @@
 const { Suite, launch, openPage, ensureDist, IPHONE } = require('./lib');
 const { desktopUi, phoneUi } = require('./ui');
 
-// window.__scene counts 3D scene renders (bloom composer, or the bare renderer when bloom is unavailable).
-const SCENE_INIT = `window.__scene = 0;
-(function hook(){ const T = window.THREE; if (!T || !T.WebGLRenderer) { setTimeout(hook, 0); return; }
-  if (T.EffectComposer) { const r = T.EffectComposer.prototype.render; T.EffectComposer.prototype.render = function () { window.__scene++; return r.apply(this, arguments); }; }
-})();`;
-
 async function sample(page, cdp, ms) {
   const read = async () => {
     const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]));
@@ -43,7 +37,17 @@ async function hide(page, hidden) {
 
 async function measure(browser, s, hash = '') {
   const { ctx, page, errors } = await openPage(browser, s, desktopUi.ctx, hash);
-  await ctx.addInitScript(SCENE_INIT); await page.reload();
+  // openPage has loaded all inline scripts. Polling for WebGLRenderer could stop
+  // before EffectComposer was defined, leaving a working map with a zero counter.
+  await page.evaluate(() => {
+    window.__scene = 0;
+    const proto = THREE.Scene.prototype, afterRender = proto.onAfterRender;
+    // Count the main scene once with or without bloom, not the post-processing passes.
+    proto.onAfterRender = function (renderer, scene, camera) {
+      if (camera.isPerspectiveCamera && renderer.domElement.id === 'c') window.__scene++;
+      return afterRender.apply(this, arguments);
+    };
+  });
   const cdp = await ctx.newCDPSession(page); await cdp.send('Performance.enable');
   const out = {};
   await desktopUi.ready(page);

@@ -9,7 +9,72 @@
   "prompt": "Перепиши оба цикла без var и ручного аккумулятора. Каждая строка должна отвечать на вопрос экрана: какие тяжёлые вещи ещё не упакованы и всё ли уже упаковано.",
   "code": "struct PackItem {\n    let name: String\n    let grams: Int\n    let packed: Bool\n}\nlet items = [PackItem(name: \"Ботинки\", grams: 900, packed: false),\n             PackItem(name: \"Зарядка\", grams: 120, packed: false),\n             PackItem(name: \"Куртка\", grams: 700, packed: true)]\nvar heavyLeft: [String] = []\nfor item in items {\n    if !item.packed && item.grams >= 500 {\n        heavyLeft.append(item.name.uppercased())\n    }\n}\nvar allPacked = true\nfor item in items where !item.packed { allPacked = false }",
   "key": "let heavyLeft = items\n    .filter { !$0.packed && $0.grams >= 500 }\n    .map { $0.name.uppercased() }\nlet allPacked = items.allSatisfy { $0.packed }\nprint(heavyLeft, allPacked)\n\nfilter отвечает «какие вещи оставить», map — «что показать». Сначала фильтр, потом map: заглавные строки строим только для нужных вещей. allSatisfy даёт true, только если условие верно для всех элементов, а на пустом списке — true: упаковывать нечего. Вывод: [\"БОТИНКИ\"] false.",
-  "added": "2026-11-02"
+  "added": "2026-11-02",
+  "check": {
+   "for": "6c25e38bae",
+   "accept": [
+    "let heavyLeft = items\n    .filter { !$0.packed }\n    .filter { $0.grams >= 500 }\n    .map { $0.name.uppercased() }\nlet allPacked = !items.contains { !$0.packed }",
+    "let heavyLeft = items\n    .filter { $0.grams >= 500 && !$0.packed }\n    .map { $0.name.uppercased() }\nlet allPacked = items.allSatisfy { $0.packed }"
+   ],
+   "must": [
+    {
+     "pat": [
+      "filter { ... grams >= 500 ... }"
+     ],
+     "miss": "Не вижу условия «тяжёлая»: вес 500 г и больше. Его нужно выразить в filter, а не в цикле.",
+     "ask": "Как учитывается граница веса?"
+    },
+    {
+     "pat": [
+      "filter { ... ! ... packed ... }",
+      "filter { ... packed == false ... }",
+      "filter { ... packed ... == false ... }"
+     ],
+     "miss": "В filter нет условия «ещё не упаковано». Нужны именно неупакованные вещи, то есть packed со значением false.",
+     "ask": "Останутся ли уже упакованные вещи?"
+    },
+    {
+     "pat": [
+      "map { ... uppercased() ... }",
+      "compactMap { ... uppercased() ... }"
+     ],
+     "miss": "Не вижу преобразования имени в заглавные буквы через map: после filter его нужно применить к оставшимся вещам.",
+     "ask": "Что происходит с регистром имени?"
+    },
+    {
+     "pat": [
+      "allSatisfy { ... packed ... }",
+      "allSatisfy(\\.packed)",
+      "! $a.contains { ... ! ... packed ... }",
+      "! $a.contains(where: { ... ! ... packed ... })",
+      "$a.contains { ... ! ... packed ... } == false",
+      "$a.filter { ... ! ... packed ... }.isEmpty"
+     ],
+     "miss": "Для allPacked нужно условие «у всех вещей packed». Подходит allSatisfy; ручной цикл с флагом больше не нужен.",
+     "ask": "Как проверяешь готовность всех вещей?"
+    }
+   ],
+   "not": [
+    {
+     "pat": [
+      "grams > 500",
+      "grams < 500",
+      "grams <= 500"
+     ],
+     "msg": "Граница веса сломана: тяжёлой считается вещь от 500 г включительно, то есть >= 500. Проверь знак сравнения."
+    },
+    {
+     "pat": [
+      "allSatisfy { ! ... packed ... }"
+     ],
+     "msg": "allSatisfy с отрицанием проверяет, что ни одна вещь не упакована. Нужно обратное: каждая вещь packed."
+    }
+   ],
+   "complete": true,
+   "swift": {
+    "prelude": "struct PackItem {\n    let name: String\n    let grams: Int\n    let packed: Bool\n}\nlet items = [PackItem(name: \"Ботинки\", grams: 900, packed: false),\n             PackItem(name: \"Зарядка\", grams: 120, packed: false),\n             PackItem(name: \"Куртка\", grams: 700, packed: true)]"
+   }
+  }
  },
  {
   "id": "hof-b2",
@@ -21,7 +86,53 @@
   "prompt": "Что напечатают четыре строки? Почему вторая и третья строки отвечают на разные вопросы?",
   "code": "struct Pharmacy {\n    let name: String\n    let meters: Int\n    let isOpen: Bool\n}\nlet list = [Pharmacy(name: \"Вита\", meters: 900, isOpen: true),\n            Pharmacy(name: \"Здоровье\", meters: 300, isOpen: false),\n            Pharmacy(name: \"Ригла\", meters: 450, isOpen: true)]\nlet nearest = list.min { $0.meters < $1.meters }\nlet nearestOpen = list.filter { $0.isOpen }.min { $0.meters < $1.meters }\nlet firstOpen = list.first { $0.isOpen }\nlet nextDoor = list.filter { $0.meters < 100 }.min { $0.meters < $1.meters }\nprint(nearest?.name ?? \"—\")\nprint(nearestOpen?.name ?? \"—\")\nprint(firstOpen?.name ?? \"—\")\nprint(nextDoor?.name ?? \"—\")",
   "key": "Здоровье\nРигла\nВита\n—\n\nmin(by:) ищет наименьший элемент по правилу сравнения: ближе всех «Здоровье», хотя она закрыта. Сначала filter открытых, потом min — «Ригла». first(where:) берёт первую подходящую в порядке массива, а не ближайшую — «Вита». После пустого фильтра min возвращает nil, и ?? показывает «—». Все три функции возвращают Optional: подходящего элемента может не быть.",
-  "added": "2026-11-02"
+  "added": "2026-11-02",
+  "check": {
+   "for": "a34e05034f",
+   "outs": [
+    [
+     "Здоровье",
+     "Ригла",
+     "Вита",
+     "—"
+    ]
+   ],
+   "why": [
+    "min по meters берёт ближайшую из всех: «Здоровье» (300 м), хотя она закрыта — isOpen тут не учитывается.",
+    "Сначала filter оставляет открытые «Вита» и «Ригла», затем min выбирает ближайшую из них: «Ригла» (450 м).",
+    "first(where:) возвращает первую открытую по порядку массива, а не ближайшую: это «Вита».",
+    "Фильтр meters < 100 никого не пропускает, min пустой коллекции даёт nil, и ?? подставляет «—»."
+   ],
+   "wrong": [
+    {
+     "out": [
+      "Ригла",
+      "Ригла",
+      "Вита",
+      "—"
+     ],
+     "msg": "Первая строка не учитывает isOpen: min по meters выбирает ближайшую среди всех, даже закрытую. Закрытая «Здоровье» ближе всех."
+    },
+    {
+     "out": [
+      "Здоровье",
+      "Ригла",
+      "Ригла",
+      "—"
+     ],
+     "msg": "first(where:) не ищет ближайшую: он берёт первый подходящий элемент по порядку массива. Первая открытая в списке — «Вита»."
+    },
+    {
+     "out": [
+      "Здоровье",
+      "Ригла",
+      "Вита",
+      "nil"
+     ],
+     "msg": "Здесь ?? подставляет «—»: min пустой коллекции возвращает nil, а не печатается как «nil». Строка заменяется запасным значением."
+    }
+   ]
+  }
  },
  {
   "id": "hof-b3",
@@ -33,6 +144,150 @@
   "prompt": "Объясни как на собеседовании разницу между map и flatMap: что вернёт каждая строка, какой у неё тип и когда нужен flatMap.",
   "code": "let albums = [[\"Intro\", \"Rain\"], [\"Sun\"]]\n// a) albums.map { $0.map { $0.uppercased() } }\n// b) albums.flatMap { $0 }\n// c) Array(albums.joined())\nlet raw: String? = \"42\"\n// d) raw.map { Int($0) }\n// e) raw.flatMap { Int($0) }",
   "key": "map превращает каждый элемент в одно значение и сохраняет форму: a) [[\"INTRO\", \"RAIN\"], [\"SUN\"]] — по-прежнему массив альбомов. flatMap ждёт от замыкания коллекцию и склеивает результаты в один уровень: b) [\"Intro\", \"Rain\", \"Sun\"]. c) даёт то же: flatMap — это map плюс «расплющить», а joined() расплющивает уже готовые вложенные массивы. У Optional то же правило: d) замыкание возвращает Int?, и map заворачивает его ещё раз — Int?? (Optional(Optional(42))); e) flatMap не добавляет второй слой — Int? со значением 42. Убрать nil из массива — уже задача compactMap, а не flatMap.",
-  "added": "2026-11-02"
+  "added": "2026-11-02",
+  "check": {
+   "for": "9efd017960",
+   "concepts": [
+    {
+     "label": "map сохраняет вложенность",
+     "groups": [
+      [
+       "map"
+      ],
+      [
+       "сохраня",
+       "остаётся",
+       "остается",
+       "по-прежнему",
+       "вложенн",
+       "двумерн",
+       "не расплющ",
+       "не склеив",
+       "тот же уровень",
+       "форму"
+      ]
+     ],
+     "miss": "Не сказано, что map сохраняет форму: для вложенных массивов результат тоже вложенный, просто внутри строки заглавные.",
+     "ask": "Как меняется вложенность при map?"
+    },
+    {
+     "label": "flatMap склеивает в один уровень",
+     "groups": [
+      [
+       "flatmap",
+       "flat map",
+       "флатмап",
+       "флэтмап"
+      ],
+      [
+       "склеив",
+       "расплющ",
+       "один уровень",
+       "одномерн",
+       "плоск",
+       "объединя",
+       "сглажива",
+       "в один массив",
+       "одним массив",
+       "спрямля"
+      ]
+     ],
+     "miss": "Не объяснено, что flatMap склеивает вложенные результаты в один уровень: из массива массивов получается плоский массив строк.",
+     "ask": "Что произойдёт с уровнями при flatMap?"
+    },
+    {
+     "label": "map на Optional даёт Int?? (двойной Optional)",
+     "groups": [
+      [
+       "int??",
+       "optional(optional",
+       "двойн",
+       "два слоя",
+       "два уровня",
+       "вложенный optional",
+       "optional в optional",
+       "опционал в опционал",
+       "optional<optional"
+      ]
+     ],
+     "miss": "Для Optional не сказано про случай d): замыкание возвращает Int?, и map заворачивает его ещё раз, получается Int??.",
+     "ask": "Что вернёт map для Optional при ошибке преобразования?"
+    },
+    {
+     "label": "flatMap на Optional даёт один слой Int?",
+     "groups": [
+      [
+       "flatmap",
+       "flat map",
+       "флатмап"
+      ],
+      [
+       "int?",
+       "один слой",
+       "одного слоя",
+       "не оборач",
+       "не добавля",
+       "одинарн",
+       "просто optional",
+       "плоск",
+       "не удваива"
+      ]
+     ],
+     "miss": "Не сказано про случай e): flatMap не добавляет второй слой Optional, получается обычный Int? со значением 42.",
+     "ask": "Чем отличается flatMap для Optional?"
+    },
+    {
+     "label": "joined() даёт то же, что flatMap { $0 }",
+     "groups": [
+      [
+       "joined"
+      ],
+      [
+       "то же",
+       "тот же",
+       "аналог",
+       "также",
+       "расплющ",
+       "склеив",
+       "эквивалент",
+       "равн",
+       "одинаков",
+       "тоже"
+      ]
+     ],
+     "miss": "Не упомянута строка c): joined() расплющивает уже готовые вложенные массивы и даёт тот же результат, что flatMap.",
+     "ask": "Что делает joined с вложенными массивами?"
+    }
+   ],
+   "false": [
+    {
+     "groups": [
+      [
+       "flatmap убира",
+       "flatmap удаля",
+       "flatmap выбрас",
+       "flatmap отбрас",
+       "flatmap фильтр",
+       "flatmap отсева"
+      ]
+     ],
+     "msg": "Убирать nil из массива — работа compactMap, а не flatMap. flatMap склеивает вложенные уровни.",
+     "ask": "Какой метод убирает nil из массива?"
+    },
+    {
+     "groups": [
+      [
+       "map и flatmap одно",
+       "map и flatmap одинаков",
+       "map и flatmap делают одно",
+       "разницы нет",
+       "разницы почти нет"
+      ]
+     ],
+     "msg": "Разница есть: map сохраняет вложенность результата, а flatMap после преобразования склеивает его в один уровень.",
+     "ask": "Что произойдёт с количеством уровней массива?"
+    }
+   ]
+  }
  }
 ]

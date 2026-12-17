@@ -147,6 +147,22 @@ def rubric_guard():
 
 def build_data():
     d = {k: load(k) for k in ('content', 'tasks', 'bank', 'cases', 'ref')}
+    for name in ('start', 'guides', 'projects'):
+        with open(P('content', name + '.json'), encoding='utf-8') as f:
+            d[name] = json.load(f)
+    for i, lesson in enumerate(d['start']):
+        if not all(isinstance(lesson.get(k), str) and lesson[k].strip()
+                   for k in ('title', 'text', 'example', 'prompt', 'answer', 'retry', 'why')):
+            raise SystemExit(f'incomplete introduction: {i+1}')
+    if set(d['guides']) != set(d['content']):
+        raise SystemExit('guides.json must cover each topic exactly once')
+    for tid, guide in d['guides'].items():
+        if not all(isinstance(guide.get(k), str) and guide[k].strip()
+                   for k in ('question', 'example', 'answer', 'retry', 'why', 'frame', 'transfer')):
+            raise SystemExit(f'incomplete guide: {tid}')
+        hints = guide.get('steps')
+        if not isinstance(hints, list) or len(hints) != 4 or not all(isinstance(h, str) and h.strip() for h in hints):
+            raise SystemExit(f'expected four practice hints: {tid}')
     for path in sorted(glob.glob(P('content', 'lessons', '*.md'))):
         tid = os.path.basename(path)[:-3]
         if tid not in d['content']:
@@ -180,6 +196,15 @@ def build_data():
                               'prompt': x['prompt'], 'code': x['code'], 'key': x['key'],
                               'added': x.get('added', '2026-10-11'), 'mins': x.get('mins', 6),
                               **({'check': page_check(x['check'])} if 'check' in x else {})})
+    with open(P('content', 'bank-guides.json'), encoding='utf-8') as f:
+        questions = json.load(f)
+    if set(questions) != have:
+        raise SystemExit(f'bank-guides.json: check task IDs {sorted(set(questions) ^ have)}')
+    for task in d['bank']:
+        hint = questions[task['id']]
+        if not isinstance(hint, str) or not hint.strip():
+            raise SystemExit(f'empty bank hint: {task["id"]}')
+        task['hint'] = hint
     return d
 
 

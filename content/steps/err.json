@@ -4,7 +4,18 @@
   "title": "Ступень 1. Предскажи исход",
   "prompt": "Какая ветка catch выполнится для строки Встреча:abc и что выведется?",
   "code": "enum EventImportError: Error { case wrongFormat, invalidDuration }\nfunc parse(_ text: String) throws -> Int {\n    let parts = text.split(separator: \":\")\n    guard parts.count == 2 else { throw EventImportError.wrongFormat }\n    guard let minutes = Int(parts[1]) else {\n        throw EventImportError.invalidDuration\n    }\n    return minutes\n}\ndo { print(try parse(\"Встреча:abc\")) }\ncatch EventImportError.invalidDuration { print(\"Проверь длительность\") }\ncatch { print(\"Другой формат\") }",
-  "key": "Будет выведено «Проверь длительность». Int(\"abc\") даёт nil, поэтому parse бросает EventImportError.invalidDuration, а соответствующий catch обрабатывает его."
+  "key": "Будет выведено «Проверь длительность». Int(\"abc\") даёт nil, поэтому parse бросает EventImportError.invalidDuration, а соответствующий catch обрабатывает его.",
+  "check": {
+   "for": "c70b69ab38",
+   "outs": [
+    [
+     "Проверь длительность"
+    ]
+   ],
+   "why": [
+    "Формат корректен, но abc не преобразуется в число. Срабатывает обработчик неверной длительности."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +50,36 @@
   "title": "Ступень 6. Отдай исход в completion",
   "prompt": "Экран импорта не разбирает строку сам: он передаёт исход разбора в обработчик onImport, а обработчик показывает «Добавлено: Встреча» или причину отказа. Допиши importLine и проверь на «Встреча:45» и «Встреча:abc». Причина ошибки не должна теряться.",
   "code": "// parse(_:) throws -> (String, Int) и EventImportError — из урока.\nfunc importLine(\n    _ line: String,\n    onImport: (Result<(String, Int), Error>) -> Void\n) {\n    // …\n}\nimportLine(\"Встреча:45\") { outcome in\n    // …\n}",
-  "key": "func importLine(\n    _ line: String,\n    onImport: (Result<(String, Int), Error>) -> Void\n) {\n    onImport(Result { try parse(line) })\n}\nlet show: (Result<(String, Int), Error>) -> Void = { outcome in\n    switch outcome {\n    case .success(let item): print(\"Добавлено: \\(item.0)\")\n    case .failure(let error as EventImportError)\n        where error == .invalidDuration:\n        print(\"Проверь длительность\")\n    case .failure(let error): print(\"Не добавлено: \\(error)\")\n    }\n}\nimportLine(\"Встреча:45\", onImport: show)\nimportLine(\"Встреча:abc\", onImport: show)\n\n«Добавлено: Встреча», затем «Проверь длительность». `Result { try parse(line) }` превращает бросающий вызов в значение, которое можно отдать обработчику; ошибка едет внутри `.failure` и разбирается там же, где показывается."
+  "key": "func importLine(\n    _ line: String,\n    onImport: (Result<(String, Int), Error>) -> Void\n) {\n    onImport(Result { try parse(line) })\n}\nlet show: (Result<(String, Int), Error>) -> Void = { outcome in\n    switch outcome {\n    case .success(let item): print(\"Добавлено: \\(item.0)\")\n    case .failure(let error as EventImportError)\n        where error == .invalidDuration:\n        print(\"Проверь длительность\")\n    case .failure(let error): print(\"Не добавлено: \\(error)\")\n    }\n}\nimportLine(\"Встреча:45\", onImport: show)\nimportLine(\"Встреча:abc\", onImport: show)\n\n«Добавлено: Встреча», затем «Проверь длительность». `Result { try parse(line) }` превращает бросающий вызов в значение, которое можно отдать обработчику; ошибка едет внутри `.failure` и разбирается там же, где показывается.",
+  "check": {
+   "for": "c8116a9f77",
+   "must": [
+    {
+     "pat": [
+      "try parse"
+     ],
+     "ask": "Где обрабатывается потенциальная ошибка разбора?",
+     "miss": "Проверь этот момент в своём варианте. Где обрабатывается потенциальная ошибка разбора?"
+    },
+    {
+     "pat": [
+      "onImport ("
+     ],
+     "ask": "Получает ли обработчик исход разбора?",
+     "miss": "Проверь этот момент в своём варианте. Получает ли обработчик исход разбора?"
+    },
+    {
+     "pat": [
+      ".failure"
+     ],
+     "ask": "Как показываешь причину неудачи?",
+     "miss": "Проверь этот момент в своём варианте. Как показываешь причину неудачи?"
+    }
+   ],
+   "swift": {
+    "prelude": "enum EventImportError: Error { case wrongFormat, emptyName, invalidDuration }\nfunc parse(_ line: String) throws -> (String, Int) {\n    let parts = line.split(separator: \":\", omittingEmptySubsequences: false)\n    guard parts.count == 2 else { throw EventImportError.wrongFormat }\n    let name = String(parts[0])\n    guard !name.isEmpty else { throw EventImportError.emptyName }\n    guard let minutes = Int(parts[1]) else {\n        throw EventImportError.invalidDuration\n    }\n    return (name, minutes)\n}"
+   }
+  }
  },
  {
   "id": "s7",

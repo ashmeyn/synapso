@@ -4,7 +4,22 @@
   "title": "Ступень 1. Предскажи отметку",
   "prompt": "Что выведут три строки? Объясни, почему одинаковый title не должен объединять статьи.",
   "code": "struct Article { let id: Int; let title: String; let readingMinutes: Int }\nlet feed = [Article(id: 41, title: \"Выходные\", readingMinutes: 5),\n            Article(id: 73, title: \"Выходные\", readingMinutes: 12)]\nvar titles: Set<String> = []\ntitles.insert(feed[0].title)\ntitles.insert(feed[1].title)\nvar openedIDs: Set<Int> = []\nopenedIDs.insert(41)\nprint(feed.count)\nprint(titles.count)\nprint(openedIDs.contains(73))",
-  "key": "2, 1, false. Названия совпадают, но id различаются: Set заголовков теряет различие между публикациями, а Set номеров сохраняет его."
+  "key": "2, 1, false. Названия совпадают, но id различаются: Set заголовков теряет различие между публикациями, а Set номеров сохраняет его.",
+  "check": {
+   "for": "c2019cf290",
+   "outs": [
+    [
+     "2",
+     "1",
+     "false"
+    ]
+   ],
+   "why": [
+    "У ленты две статьи.",
+    "Одинаковый заголовок встречается в Set один раз.",
+    "Добавили только id 41."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +54,28 @@
   "title": "Ступень 6. Пришла повторная страница",
   "prompt": "Собери feed из incoming без повторных id, сохрани порядок первого появления. Если объект с тем же id пришёл снова, оставь первую версию: это условие именно этой задачи.",
   "code": "struct Article { let id: Int; let title: String; let readingMinutes: Int }\nlet incoming = [Article(id: 41, title: \"Выходные\", readingMinutes: 5),\n                Article(id: 73, title: \"Выходные\", readingMinutes: 12),\n                Article(id: 41, title: \"Обновлённая статья\", readingMinutes: 6)]\nvar seenIDs: Set<Int> = []\nvar feed: [Article] = []\n// Проверь inserted для id и добавляй только новые статьи.",
-  "key": "struct Article { let id: Int; let title: String; let readingMinutes: Int }\nlet incoming = [Article(id: 41, title: \"Выходные\", readingMinutes: 5),\n                Article(id: 73, title: \"Выходные\", readingMinutes: 12),\n                Article(id: 41, title: \"Обновлённая статья\", readingMinutes: 6)]\nvar seenIDs: Set<Int> = []\nvar feed: [Article] = []\nfor article in incoming {\n    if seenIDs.insert(article.id).inserted { feed.append(article) }\n}\nfor article in feed { print(article.id) }\nprint(feed[0].readingMinutes)\n\nСначала напечатаются 41 и 73, затем 5. Множество проверяет повторный id, массив сохраняет порядок; политику обновления повторного объекта задаёт условие задачи."
+  "key": "struct Article { let id: Int; let title: String; let readingMinutes: Int }\nlet incoming = [Article(id: 41, title: \"Выходные\", readingMinutes: 5),\n                Article(id: 73, title: \"Выходные\", readingMinutes: 12),\n                Article(id: 41, title: \"Обновлённая статья\", readingMinutes: 6)]\nvar seenIDs: Set<Int> = []\nvar feed: [Article] = []\nfor article in incoming {\n    if seenIDs.insert(article.id).inserted { feed.append(article) }\n}\nfor article in feed { print(article.id) }\nprint(feed[0].readingMinutes)\n\nСначала напечатаются 41 и 73, затем 5. Множество проверяет повторный id, массив сохраняет порядок; политику обновления повторного объекта задаёт условие задачи.",
+  "check": {
+   "for": "e376ca9cd3",
+   "must": [
+    {
+     "pat": [
+      "insert",
+      "contains"
+     ],
+     "ask": "Выявляешь ли повтор по идентификатору статьи?",
+     "miss": "Проверь этот момент в своём варианте. Выявляешь ли повтор по идентификатору статьи?"
+    },
+    {
+     "pat": [
+      "append",
+      "+="
+     ],
+     "ask": "Попадает ли в результат только первая версия статьи?",
+     "miss": "Проверь этот момент в своём варианте. Попадает ли в результат только первая версия статьи?"
+    }
+   ]
+  }
  },
  {
   "id": "s7",

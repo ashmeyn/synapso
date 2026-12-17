@@ -4,7 +4,18 @@
   "title": "Ступень 1. Предскажи сводку",
   "prompt": "Что будет в counts и names? Почему порядок берётся не из Set?",
   "code": "let authors = [\"Анна\", \"Илья\", \"Анна\"]\nvar counts: [String: Int] = [:]\nvar seen: Set<String> = []\nvar names: [String] = []\nfor author in authors {\n    counts[author, default: 0] += 1\n    if seen.insert(author).inserted { names.append(author) }\n}\nprint(counts[\"Анна\"] ?? 0, names)",
-  "key": "Будет 2 и [\"Анна\", \"Илья\"]. Словарь считает сообщения, Set отмечает первое появление, а порядок сохраняет массив names; Set порядок обхода не обещает."
+  "key": "Будет 2 и [\"Анна\", \"Илья\"]. Словарь считает сообщения, Set отмечает первое появление, а порядок сохраняет массив names; Set порядок обхода не обещает.",
+  "check": {
+   "for": "320534aed4",
+   "outs": [
+    [
+     "2 [\"Анна\", \"Илья\"]"
+    ]
+   ],
+   "why": [
+    "У Анны два сообщения. В список имён каждый автор попал один раз в порядке первого появления."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +50,33 @@
   "title": "Ступень 6. Two-sum тем же приёмом",
   "prompt": "Для массива чисел найди индексы двух разных элементов с суммой target за один проход. Используй словарь значение → индекс.",
   "code": "func twoSum(_ values: [Int], target: Int) -> (Int, Int)? {\n    var seen: [Int: Int] = [:]\n    // Сначала ищи дополнение, потом сохраняй текущее.\n}",
-  "key": "func twoSum(_ values: [Int], target: Int) -> (Int, Int)? {\n    var seen: [Int: Int] = [:]\n    for (index, value) in values.enumerated() {\n        if let first = seen[target - value] { return (first, index) }\n        seen[value] = index\n    }\n    return nil\n}\n\nСловарь отвечает «видели ли нужное дополнение?». Поиск до вставки не даёт использовать один элемент дважды; среднее время O(n)."
+  "key": "func twoSum(_ values: [Int], target: Int) -> (Int, Int)? {\n    var seen: [Int: Int] = [:]\n    for (index, value) in values.enumerated() {\n        if let first = seen[target - value] { return (first, index) }\n        seen[value] = index\n    }\n    return nil\n}\n\nСловарь отвечает «видели ли нужное дополнение?». Поиск до вставки не даёт использовать один элемент дважды; среднее время O(n).",
+  "check": {
+   "for": "4d4c5c317f",
+   "must": [
+    {
+     "pat": [
+      "target -"
+     ],
+     "ask": "Как получаешь значение недостающего слагаемого?",
+     "miss": "Проверь этот момент в своём варианте. Как получаешь значение недостающего слагаемого?"
+    },
+    {
+     "pat": [
+      "seen ["
+     ],
+     "ask": "Проверяешь ли сохранённые индексы до записи текущей позиции?",
+     "miss": "Проверь этот момент в своём варианте. Проверяешь ли сохранённые индексы до записи текущей позиции?"
+    },
+    {
+     "pat": [
+      "return nil"
+     ],
+     "ask": "Как обработаешь вход без пары?",
+     "miss": "Проверь этот момент в своём варианте. Как обработаешь вход без пары?"
+    }
+   ]
+  }
  },
  {
   "id": "s7",

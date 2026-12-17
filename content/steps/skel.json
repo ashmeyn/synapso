@@ -4,7 +4,22 @@
   "title": "Ступень 1. Предскажи остановку",
   "prompt": "Что напечатают три вызова? Для cart назови позицию, на которой функция заканчивает работу.",
   "code": "struct CartItem { let id: Int; let quantity: Int; let stock: Int }\nfunc firstUnavailableID(in items: [CartItem]) -> Int? {\n    for item in items {\n        if item.quantity > item.stock { return item.id }\n    }\n    return nil\n}\nlet cart = [CartItem(id: 20, quantity: 1, stock: 3),\n            CartItem(id: 70, quantity: 4, stock: 2),\n            CartItem(id: 10, quantity: 2, stock: 0)]\nprint(firstUnavailableID(in: cart) as Any)\nprint(firstUnavailableID(in: []) as Any)\nprint(firstUnavailableID(in: [CartItem(id: 90, quantity: 2, stock: 2)]) as Any)",
-  "key": "Optional(70), nil, nil. Позиция 20 доступна, на 70 условие истинно и return завершает функцию. Равенство запроса и остатка допускается."
+  "key": "Optional(70), nil, nil. Позиция 20 доступна, на 70 условие истинно и return завершает функцию. Равенство запроса и остатка допускается.",
+  "check": {
+   "for": "c5ec7e45ce",
+   "outs": [
+    [
+     "Optional(70)",
+     "nil",
+     "nil"
+    ]
+   ],
+   "why": [
+    "Сначала не хватает запаса для 70. До следующей позиции функция не доходит.",
+    "У пустой корзины нет проблемной позиции.",
+    "Равенство количества и остатка допустимо."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +54,28 @@
   "title": "Ступень 6. Найди все проблемы",
   "prompt": "Экран теперь хочет подсветить все недоступные позиции в порядке корзины. Напиши unavailableIDs(in:) -> [Int], измени место возврата и покажи результат для cart.",
   "code": "struct CartItem { let id: Int; let quantity: Int; let stock: Int }\nlet cart = [CartItem(id: 20, quantity: 1, stock: 3),\n            CartItem(id: 70, quantity: 4, stock: 2),\n            CartItem(id: 10, quantity: 2, stock: 0)]\n// Понадобятся массив результата, append и возврат после прохода.",
-  "key": "struct CartItem { let id: Int; let quantity: Int; let stock: Int }\nfunc unavailableIDs(in items: [CartItem]) -> [Int] {\n    var result: [Int] = []\n    for item in items {\n        if item.quantity > item.stock { result.append(item.id) }\n    }\n    return result\n}\nlet cart = [CartItem(id: 20, quantity: 1, stock: 3),\n            CartItem(id: 70, quantity: 4, stock: 2),\n            CartItem(id: 10, quantity: 2, stock: 0)]\nprint(unavailableIDs(in: cart))\n\nБудет [70, 10]. Ранний return убрал бы остальные проблемы, поэтому теперь накапливаем номера и возвращаем массив после всего прохода."
+  "key": "struct CartItem { let id: Int; let quantity: Int; let stock: Int }\nfunc unavailableIDs(in items: [CartItem]) -> [Int] {\n    var result: [Int] = []\n    for item in items {\n        if item.quantity > item.stock { result.append(item.id) }\n    }\n    return result\n}\nlet cart = [CartItem(id: 20, quantity: 1, stock: 3),\n            CartItem(id: 70, quantity: 4, stock: 2),\n            CartItem(id: 10, quantity: 2, stock: 0)]\nprint(unavailableIDs(in: cart))\n\nБудет [70, 10]. Ранний return убрал бы остальные проблемы, поэтому теперь накапливаем номера и возвращаем массив после всего прохода.",
+  "check": {
+   "for": "dc0ecc93c2",
+   "must": [
+    {
+     "pat": [
+      ">"
+     ],
+     "ask": "Как проверяешь нехватку при точном равенстве количества и остатка?",
+     "miss": "Проверь этот момент в своём варианте. Как проверяешь нехватку при точном равенстве количества и остатка?"
+    },
+    {
+     "pat": [
+      "append",
+      "map",
+      "+="
+     ],
+     "ask": "Собираешь ли все подходящие номера в исходном порядке?",
+     "miss": "Проверь этот момент в своём варианте. Собираешь ли все подходящие номера в исходном порядке?"
+    }
+   ]
+  }
  },
  {
   "id": "s7",

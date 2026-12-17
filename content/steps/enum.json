@@ -4,7 +4,20 @@
   "title": "Ступень 1. Предскажи подпись",
   "prompt": "Что напечатают строки? Почему статус ошибки не требует ID сообщения?",
   "code": "enum UploadStatus {\n    case waiting, sent(messageID: Int), failed(reason: String)\n}\nfunc label(_ status: UploadStatus) -> String {\n    switch status {\n    case .waiting: \"Ждёт\"\n    case .sent(let messageID): \"Сообщение # \\(messageID)\"\n    case .failed(let reason): \"Ошибка: \\(reason)\"\n    }\n}\nprint(label(.sent(messageID: 4)))\nprint(label(.failed(reason: \"Нет сети\")))",
-  "key": "Сообщение # 4 и Ошибка: Нет сети. Associated value принадлежит своему случаю enum: у failed есть причина, а ID сообщения к нему не относится."
+  "key": "Сообщение # 4 и Ошибка: Нет сети. Associated value принадлежит своему случаю enum: у failed есть причина, а ID сообщения к нему не относится.",
+  "check": {
+   "for": "4b197ae3cc",
+   "outs": [
+    [
+     "Сообщение # 4",
+     "Ошибка: Нет сети"
+    ]
+   ],
+   "why": [
+    "Из sent извлекается номер сообщения.",
+    "В failed лежит текст причины."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +52,29 @@
   "title": "Ступень 6. Извлеки один случай",
   "prompt": "Напиши функцию, которая возвращает ID сообщения только для sent, иначе nil. Используй if case let.",
   "code": "enum UploadStatus {\n    case waiting, sent(messageID: Int), failed(reason: String)\n}\nfunc sentMessageID(_ status: UploadStatus) -> Int? {\n    // if case let ...\n}",
-  "key": "func sentMessageID(_ status: UploadStatus) -> Int? {\n    if case let .sent(messageID) = status { return messageID }\n    return nil\n}\n\nif case let проверяет один шаблон и извлекает его данные. Для остальных вариантов честно возвращаем nil."
+  "key": "func sentMessageID(_ status: UploadStatus) -> Int? {\n    if case let .sent(messageID) = status { return messageID }\n    return nil\n}\n\nif case let проверяет один шаблон и извлекает его данные. Для остальных вариантов честно возвращаем nil.",
+  "check": {
+   "for": "704efb86f9",
+   "must": [
+    {
+     "pat": [
+      "if case"
+     ],
+     "ask": "Проверяешь ли ты отдельный случай с помощью if case?",
+     "miss": "Проверь этот момент в своём варианте. Проверяешь ли ты отдельный случай с помощью if case?"
+    },
+    {
+     "pat": [
+      "return nil"
+     ],
+     "ask": "Как сообщаешь об отсутствии номера у остальных состояний?",
+     "miss": "Проверь этот момент в своём варианте. Как сообщаешь об отсутствии номера у остальных состояний?"
+    }
+   ],
+   "swift": {
+    "prelude": "enum UploadStatus {\n    case waiting, sent(messageID: Int), failed(reason: String)\n}"
+   }
+  }
  },
  {
   "id": "s7",

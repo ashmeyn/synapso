@@ -4,48 +4,585 @@
   "title": "Ступень 1. Предскажи сводку",
   "prompt": "Что окажется в recipients и amounts? Что вернёт reduce?",
   "code": "struct Transfer {\n    let recipient: String\n    let amountText: String\n    let posted: Bool\n}\nlet transfers = [Transfer(recipient: \"Анна\", amountText: \"180\", posted: true),\n             Transfer(recipient: \"Олег\", amountText: \"abc\", posted: true),\n             Transfer(recipient: \"Мария\", amountText: \"90\", posted: false)]\nlet posted = transfers.filter { $0.posted }\nlet recipients = posted.map { $0.recipient }\nlet amounts = posted.compactMap { Int($0.amountText) }\nprint(recipients, amounts, amounts.reduce(0, +))",
-  "key": "recipients = [\"Анна\", \"Олег\"], amounts = [180], сумма = 180. compactMap выбросил плохую сумму; для истории операций это опасная потеря проведённого перевода."
+  "key": "recipients = [\"Анна\", \"Олег\"], amounts = [180], сумма = 180. compactMap выбросил плохую сумму; для истории операций это опасная потеря проведённого перевода.",
+  "check": {
+   "for": "8a3a7a1dee",
+   "outs": [
+    [
+     "[\"Анна\", \"Олег\"] [180] 180"
+    ],
+    [
+     "[Анна, Олег] [180] 180"
+    ],
+    [
+     "[\"Анна\", \"Олег\"]",
+     "[180]",
+     "180"
+    ]
+   ],
+   "why": [
+    "recipients содержит обоих проведённых получателей, amounts — только [180], потому что compactMap выбросил nil от «abc», а reduce даёт 180."
+   ],
+   "wrong": [
+    {
+     "out": [
+      "[\"Анна\"] [180] 180"
+     ],
+     "msg": "Ты исключил Олега из recipients. filter смотрит на posted, а не на сумму: Олег проведён, поэтому остаётся. Плохую сумму убирает лишь compactMap, и только из amounts."
+    },
+    {
+     "out": [
+      "[\"Анна\", \"Олег\", \"Мария\"] [180, 90] 270"
+     ],
+     "msg": "Ты не применил filter: Мария не проведена, и сначала нужно отобрать posted. Потом map и compactMap работают только по отобранным."
+    },
+    {
+     "out": [
+      "[\"Анна\", \"Олег\"] [180, 0] 180"
+     ],
+     "msg": "compactMap не подставляет 0 вместо неудачного Int(...): он выбрасывает nil, и в amounts остаётся одно число."
+    }
+   ]
+  }
  },
  {
   "id": "s2",
   "title": "Ступень 2. Собери по каркасу",
   "prompt": "Заполни: оставь проведённые переводы, получи имена получателей и числовые суммы.",
   "code": "func pieces(_ transfers: [Transfer]) -> ([String], [Int]) {\n    // 1. filter проведённые\n    // 2. map имена\n    // 3. compactMap суммы\n}",
-  "key": "func pieces(_ transfers: [Transfer]) -> ([String], [Int]) {\n    let posted = transfers.filter { $0.posted }\n    let recipients = posted.map { $0.recipient }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    return (recipients, amounts)\n}\n\nfilter выбирает записи, map сохраняет по одной подписи на запись, compactMap убирает nil после Int(text). Пока это только технические части, не безопасный денежный отчёт."
+  "key": "func pieces(_ transfers: [Transfer]) -> ([String], [Int]) {\n    let posted = transfers.filter { $0.posted }\n    let recipients = posted.map { $0.recipient }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    return (recipients, amounts)\n}\n\nfilter выбирает записи, map сохраняет по одной подписи на запись, compactMap убирает nil после Int(text). Пока это только технические части, не безопасный денежный отчёт.",
+  "check": {
+   "for": "340f928e65",
+   "accept": [
+    "let posted = transfers.filter { $0.posted }\nreturn (posted.map { $0.recipient }, posted.compactMap { Int($0.amountText) })"
+   ],
+   "must": [
+    {
+     "pat": [
+      "filter { ... posted ... }",
+      "filter(\\.posted)"
+     ],
+     "miss": "Не вижу filter по полю posted: сначала нужно оставить только проведённые переводы, иначе в результат попадут лишние записи.",
+     "ask": "Как оставляешь только проведённые записи?"
+    },
+    {
+     "pat": [
+      "map { ... recipient ... }",
+      "map(\\.recipient)"
+     ],
+     "miss": "Имена получателей получают через map по полю recipient: по одному имени на каждую оставшуюся запись.",
+     "ask": "Как получаешь имена из отобранных записей?"
+    },
+    {
+     "pat": [
+      "compactMap { ... Int(... amountText ...) ... }"
+     ],
+     "miss": "Суммы нужно получить через compactMap и Int(...) от amountText: нечисловые строки превратятся в nil и будут выброшены.",
+     "ask": "Как преобразуешь строки в числа с пропуском неудач?"
+    },
+    {
+     "pat": [
+      "return (...)"
+     ],
+     "miss": "Функция возвращает пару ([String], [Int]): не забудь вернуть оба массива кортежем.",
+     "ask": "Возвращаешь ли оба массива?"
+    }
+   ],
+   "not": [
+    {
+     "pat": [
+      "transfers.map { ... }",
+      "transfers.compactMap { ... }",
+      "transfers.map(...)"
+     ],
+     "msg": "Ты применяешь map к исходному списку, а не к проведённым. Сначала filter по posted, и уже к его результату применяй map и compactMap."
+    },
+    {
+     "pat": [
+      "map { ... Int(...) ... }"
+     ],
+     "msg": "map с Int(...) вернёт [Int?], а не [Int]: nil останутся. Нужна операция, которая заодно выбрасывает nil."
+    },
+    {
+     "pat": [
+      "Int(...)!"
+     ],
+     "msg": "Принудительное разворачивание уронит приложение на «abc». Нужная операция сама отбросит nil."
+    },
+    {
+     "pat": [
+      "filter { ... ! ... posted ... }",
+      "filter { ... posted == false ... }",
+      "filter { ... posted ... == false ... }"
+     ],
+     "msg": "Здесь условие инвертировано: ты оставляешь непроведённые переводы, а нужны проведённые."
+    }
+   ],
+   "complete": true,
+   "swift": {
+    "prelude": "struct Transfer {\n    let recipient: String\n    let amountText: String\n    let posted: Bool\n}"
+   }
+  }
  },
  {
   "id": "s3",
   "title": "Ступень 3. Проверь пропажу суммы",
   "prompt": "Напиши summary: если хотя бы одна проведённая сумма не разобралась, верни nil; иначе сложи суммы.",
   "code": "func totalAmount(_ transfers: [Transfer]) -> Int? {\n    // posted → amounts → проверка count → reduce\n}",
-  "key": "func totalAmount(_ transfers: [Transfer]) -> Int? {\n    let posted = transfers.filter { $0.posted }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    guard amounts.count == posted.count else { return nil }\n    return amounts.reduce(0, +)\n}\n\nРазница количеств показывает, что compactMap потерял запись. Возвращаем nil вместо правдоподобной неправильной суммы."
+  "key": "func totalAmount(_ transfers: [Transfer]) -> Int? {\n    let posted = transfers.filter { $0.posted }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    guard amounts.count == posted.count else { return nil }\n    return amounts.reduce(0, +)\n}\n\nРазница количеств показывает, что compactMap потерял запись. Возвращаем nil вместо правдоподобной неправильной суммы.",
+  "check": {
+   "for": "48144cf60a",
+   "accept": [
+    "let posted = transfers.filter { $0.posted }\nlet amounts = posted.compactMap { Int($0.amountText) }\nreturn amounts.count == posted.count ? amounts.reduce(0, +) : nil"
+   ],
+   "must": [
+    {
+     "pat": [
+      "filter { ... posted ... }",
+      "filter(\\.posted)"
+     ],
+     "miss": "Не вижу filter по posted: считать нужно только проведённые переводы.",
+     "ask": "Как отсеиваешь непроведённые переводы?"
+    },
+    {
+     "pat": [
+      "compactMap { ... Int(... amountText ...) ... }"
+     ],
+     "miss": "Нет разбора сумм через compactMap и Int(...) от amountText. Он нужен, чтобы сравнить, сколько сумм удалось разобрать.",
+     "ask": "Как извлекаешь числовые суммы?"
+    },
+    {
+     "pat": [
+      "$a.count == $b.count",
+      "$a.count != $b.count",
+      "$a.count < $b.count",
+      "$a.count > $b.count"
+     ],
+     "miss": "Не вижу сравнения количеств. Если сумм меньше, чем проведённых переводов, compactMap что-то потерял, и это надо заметить.",
+     "ask": "Как обнаруживаешь, что число записей изменилось?"
+    },
+    {
+     "pat": [
+      "return nil",
+      ": nil"
+     ],
+     "miss": "При потере суммы нужно вернуть nil: так итог становится недоступным, а не правдоподобно неверным.",
+     "ask": "Как сообщаешь о потере суммы?"
+    },
+    {
+     "pat": [
+      "reduce(0, ...)",
+      "reduce(0) { ... }",
+      "reduce(into: 0) { ... }",
+      "reduce(into: 0, ...)"
+     ],
+     "miss": "Суммирование не найдено. Когда все суммы разобраны, сложи их одной сверткой с начальным значением 0.",
+     "ask": "Где складываются числа?"
+    }
+   ],
+   "not": [
+    {
+     "pat": [
+      "transfers.count == $a.count",
+      "$a.count == transfers.count",
+      "transfers.count != $a.count",
+      "$a.count != transfers.count"
+     ],
+     "msg": "Ты сравниваешь с количеством всех переводов, а не проведённых. Непроведённые не должны влиять: сравнивай с отфильтрованным массивом."
+    },
+    {
+     "pat": [
+      "?? 0"
+     ],
+     "msg": "Подстановка нуля прячет плохую сумму и даёт правдоподобный неверный итог. Здесь нужно вернуть nil."
+    },
+    {
+     "pat": [
+      "Int(...)!"
+     ],
+     "msg": "Force unwrap уронит приложение на «abc». Плохая сумма должна давать nil, а не падение."
+    }
+   ],
+   "complete": true,
+   "swift": {
+    "prelude": "struct Transfer {\n    let recipient: String\n    let amountText: String\n    let posted: Bool\n}"
+   }
+  }
  },
  {
   "id": "s4",
   "title": "Ступень 4. Найди ошибку",
   "prompt": "Почему код сообщает 180 вместо ошибки? Исправь его, не выбрасывая проведённый перевод молча.",
   "code": "let posted = transfers.filter { $0.posted }\nlet totalAmount = posted.compactMap { Int($0.amountText) }.reduce(0, +)\nprint(totalAmount)",
-  "key": "struct Transfer {\n    let recipient: String\n    let amountText: String\n    let posted: Bool\n}\nlet transfers = [Transfer(recipient: \"Анна\", amountText: \"180\", posted: true),\n             Transfer(recipient: \"Олег\", amountText: \"abc\", posted: true)]\nlet posted = transfers.filter { $0.posted }\nlet amounts = posted.compactMap { Int($0.amountText) }\nlet totalAmount: Int? = amounts.count == posted.count\n    ? amounts.reduce(0, +) : nil\n\ncompactMap удалил nil от строки \"abc\"; без проверки отчёт занижен. Optional результата заставляет экран показать проблему."
+  "key": "struct Transfer {\n    let recipient: String\n    let amountText: String\n    let posted: Bool\n}\nlet transfers = [Transfer(recipient: \"Анна\", amountText: \"180\", posted: true),\n             Transfer(recipient: \"Олег\", amountText: \"abc\", posted: true)]\nlet posted = transfers.filter { $0.posted }\nlet amounts = posted.compactMap { Int($0.amountText) }\nlet totalAmount: Int? = amounts.count == posted.count\n    ? amounts.reduce(0, +) : nil\n\ncompactMap удалил nil от строки \"abc\"; без проверки отчёт занижен. Optional результата заставляет экран показать проблему.",
+  "check": {
+   "for": "da097d9f07",
+   "must": [
+    {
+     "pat": [
+      "$a.count == $b.count",
+      "$a.count != $b.count",
+      "$a.count < $b.count",
+      "$a.count > $b.count"
+     ],
+     "miss": "Не вижу сравнения количеств проведённых переводов и разобранных сумм. Без него потеря записи compactMap остаётся незамеченной.",
+     "ask": "Как обнаружишь пропавшую сумму?"
+    },
+    {
+     "pat": [
+      "nil",
+      "else { ... }",
+      "throw ..."
+     ],
+     "miss": "Нет способа сообщить о проблеме: нужен результат «суммы нет» (например, Optional) или отдельная ветка ошибки, а не молчаливое занижение.",
+     "ask": "Как вызывающий код узнает об ошибке?"
+    },
+    {
+     "pat": [
+      "reduce(0, ...)",
+      "reduce(0) { ... }",
+      "reduce(into: 0) { ... }",
+      "reduce(into: 0, ...)"
+     ],
+     "miss": "Сложение сумм пропало. Когда все суммы разобраны, итог по-прежнему нужно свернуть.",
+     "ask": "Где суммируешь проверенные данные?"
+    }
+   ],
+   "not": [
+    {
+     "pat": [
+      "transfers.count == $a.count",
+      "$a.count == transfers.count",
+      "transfers.count != $a.count",
+      "$a.count != transfers.count"
+     ],
+     "msg": "Сравнение идёт с количеством всех переводов, а непроведённые законно отсеяны. Сравнивай с количеством проведённых."
+    },
+    {
+     "pat": [
+      "?? 0"
+     ],
+     "msg": "Замена nil нулём — тот же молчаливый сбой: сумма занижена, и ошибки не видно. Нужно сообщить о проблеме."
+    },
+    {
+     "pat": [
+      "Int(...)!"
+     ],
+     "msg": "Force unwrap роняет приложение на «abc». Задача — показать проблему, а не обрушить программу."
+    }
+   ],
+   "complete": false
+  }
  },
  {
   "id": "s5",
   "title": "Ступень 5. Объясни напарнику (устно)",
   "prompt": "Своими словами, как на собесе: что → почему → последствия.",
   "code": "Сводка проведённых переводов.\n1. Чем filter отличается от map?\n2. Почему compactMap может быть опасен?\n3. Что сворачивает reduce?",
-  "key": "filter оставляет часть переводов, map преобразует каждый оставшийся, compactMap удаляет nil после неудачного преобразования. В отчёте это может скрыть ошибку суммы. reduce складывает полученные числа в один итог."
+  "key": "filter оставляет часть переводов, map преобразует каждый оставшийся, compactMap удаляет nil после неудачного преобразования. В отчёте это может скрыть ошибку суммы. reduce складывает полученные числа в один итог.",
+  "check": {
+   "for": "df74beecef",
+   "concepts": [
+    {
+     "label": "filter оставляет часть записей",
+     "groups": [
+      [
+       "filter",
+       "фильтр"
+      ],
+      [
+       "остав",
+       "отбира",
+       "выбира",
+       "услови",
+       "подмножеств",
+       "часть",
+       "отсе",
+       "отсева",
+       "убира"
+      ]
+     ],
+     "miss": "Не раскрыто, что делает filter: он оставляет только записи, подходящие под условие, и ничего в них не преобразует.",
+     "ask": "Что оставляет filter?"
+    },
+    {
+     "label": "map преобразует каждый элемент",
+     "groups": [
+      [
+       "map"
+      ],
+      [
+       "преобраз",
+       "кажд",
+       "трансформ",
+       "один к одному",
+       "по одному",
+       "в другой вид"
+      ]
+     ],
+     "miss": "Не сказано про map: он преобразует каждый элемент в одно новое значение, количество записей сохраняется.",
+     "ask": "Сколько результатов map даёт на один вход?"
+    },
+    {
+     "label": "compactMap удаляет nil",
+     "groups": [
+      [
+       "compactmap",
+       "compact"
+      ],
+      [
+       "nil",
+       "ниль",
+       "опционал",
+       "не получилось",
+       "неудачн",
+       "не разобра"
+      ]
+     ],
+     "miss": "Не объяснено, что compactMap убирает nil, то есть неудачные преобразования, и записей на выходе может стать меньше.",
+     "ask": "Что compactMap делает с nil?"
+    },
+    {
+     "label": "опасность: теряет запись, ошибка скрыта",
+     "groups": [
+      [
+       "скры",
+       "теря",
+       "потер",
+       "молча",
+       "занижен",
+       "пропад",
+       "искаж",
+       "незаметн",
+       "не заметн",
+       "выбрас",
+       "исчез"
+      ],
+      [
+       "сумм",
+       "отчёт",
+       "отчет",
+       "перевод",
+       "запис",
+       "данн",
+       "итог",
+       "ошибк"
+      ]
+     ],
+     "miss": "Не названа опасность compactMap: плохая запись молча пропадает, итог занижен, а ошибка остаётся незамеченной.",
+     "ask": "Как пропуск повлияет на деньги в отчёте?"
+    },
+    {
+     "label": "reduce сворачивает в одно значение",
+     "groups": [
+      [
+       "reduce",
+       "редьюс",
+       "редюс",
+       "свёртк",
+       "свертк",
+       "сворач",
+       "сверн",
+       "складыва"
+      ],
+      [
+       "один",
+       "итог",
+       "единств",
+       "значени",
+       "сумм",
+       "аккумул",
+       "объедин"
+      ]
+     ],
+     "miss": "Про reduce не сказано главного: он сворачивает набор значений в один итог, например складывает суммы в общую.",
+     "ask": "Зачем reduce начальное значение?"
+    }
+   ],
+   "false": [
+    {
+     "groups": [
+      [
+       "compactmap",
+       "compact"
+      ],
+      [
+       "не опасн",
+       "не страшн",
+       "никаких проблем",
+       "проблем нет",
+       "всегда безопасн"
+      ]
+     ],
+     "msg": "Ты говоришь, что compactMap безопасен. Но он молча выбрасывает записи, которые не удалось преобразовать, и отчёт может оказаться заниженным.",
+     "ask": "Что будет с итогом при провале преобразования?"
+    }
+   ]
+  }
  },
  {
   "id": "s6",
   "title": "Ступень 6. Частоты через reduce(into:)",
   "prompt": "Из имён проведённых получателей собери словарь частот через reduce(into:).",
   "code": "let recipients = [\"Анна\", \"Олег\", \"Анна\"]\n// Получи [\"Анна\": 2, \"Олег\": 1].",
-  "key": "let recipients = [\"Анна\", \"Олег\", \"Анна\"]\nlet counts = recipients.reduce(into: [String: Int]()) { result, name in\n    result[name, default: 0] += 1\n}\n\nreduce(into:) изменяет один аккумулятор-словарь по ходу обхода. Это уместно, когда результат сам изменяемая коллекция."
+  "key": "let recipients = [\"Анна\", \"Олег\", \"Анна\"]\nlet counts = recipients.reduce(into: [String: Int]()) { result, name in\n    result[name, default: 0] += 1\n}\n\nreduce(into:) изменяет один аккумулятор-словарь по ходу обхода. Это уместно, когда результат сам изменяемая коллекция.",
+  "check": {
+   "for": "aa8eb9abe3",
+   "accept": [
+    "let counts: [String: Int] = recipients.reduce(into: [:]) { $0[$1, default: 0] += 1 }",
+    "let counts = recipients.reduce(into: [String: Int]()) { counts, name in\n    counts[name] = (counts[name] ?? 0) + 1\n}"
+   ],
+   "must": [
+    {
+     "pat": [
+      "reduce(into: ...) { ... }",
+      "reduce(into: ...) { ... }"
+     ],
+     "miss": "Задание требует reduce(into:): один изменяемый аккумулятор, который меняется на каждом шаге обхода.",
+     "ask": "Использовал ли ты свёртку с изменяемым результатом?"
+    },
+    {
+     "pat": [
+      "reduce(into: [String: Int]())",
+      "reduce(into: [:])",
+      "reduce(into: Dictionary<String, Int>())",
+      "reduce(into: [String: Int]() ...)",
+      "reduce(into: Dictionary())"
+     ],
+     "miss": "Начальное значение аккумулятора — пустой словарь [String: Int]. Без него reduce(into:) не знает, что именно наполнять.",
+     "ask": "С какого словаря начинается накопление?"
+    },
+    {
+     "pat": [
+      "[..., default: 0] += 1",
+      "[..., default: 0] = ... + 1",
+      "[...] = (... ?? 0) + 1",
+      "[...] = ... ?? 0 + 1"
+     ],
+     "miss": "Не вижу прибавления единицы по имени. Для нового имени ключа ещё нет, поэтому нужно значение по умолчанию 0.",
+     "ask": "Увеличивается ли частота при каждом появлении имени?"
+    }
+   ],
+   "not": [
+    {
+     "pat": [
+      "reduce(0, ...)",
+      "reduce(0) { ... }"
+     ],
+     "msg": "Это reduce с числовым стартом, а нужен reduce(into:) со словарём: результат — словарь частот, а не число."
+    },
+    {
+     "pat": [
+      "[...]! += 1"
+     ],
+     "msg": "Принудительное разворачивание упадёт на первом же новом имени: ключа ещё нет. Задай значение по умолчанию."
+    },
+    {
+     "pat": [
+      "for $a in recipients { ... }",
+      "for $a in recipients.indices { ... }"
+     ],
+     "msg": "Задание просит reduce(into:), а не ручной цикл с внешним словарём."
+    },
+    {
+     "pat": [
+      "Dictionary(grouping: ...)"
+     ],
+     "msg": "grouping собирает массивы по ключу, а не счётчики, и задание просит reduce(into:)."
+    }
+   ],
+   "complete": true
+  }
  },
  {
   "id": "s7",
   "title": "Проверка по памяти",
   "prompt": "Без подсказок и без урока. Верно — отметь тему.",
   "code": "Напиши функцию суммы переводов: только проведённые записи; плохая сумма делает итог недоступным. Объясни четыре операции.",
-  "key": "func totalAmount(_ transfers: [Transfer]) -> Int? {\n    let posted = transfers.filter { $0.posted }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    guard posted.count == amounts.count else { return nil }\n    return amounts.reduce(0, +)\n}\n\nfilter отбирает, map преобразует каждый, compactMap убирает nil, reduce объединяет. Проверь код на пустом списке и некорректной сумме."
+  "key": "func totalAmount(_ transfers: [Transfer]) -> Int? {\n    let posted = transfers.filter { $0.posted }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    guard posted.count == amounts.count else { return nil }\n    return amounts.reduce(0, +)\n}\n\nfilter отбирает, map преобразует каждый, compactMap убирает nil, reduce объединяет. Проверь код на пустом списке и некорректной сумме.",
+  "check": {
+   "for": "1137287b15",
+   "accept": [
+    "func totalAmount(_ transfers: [Transfer]) -> Int? {\n    let posted = transfers.filter { $0.posted }\n    let amounts = posted.compactMap { Int($0.amountText) }\n    return amounts.count == posted.count ? amounts.reduce(0, +) : nil\n}"
+   ],
+   "must": [
+    {
+     "pat": [
+      "filter { ... posted ... }",
+      "filter(\\.posted)"
+     ],
+     "miss": "Не вижу filter по posted: в сумму должны попасть только проведённые переводы.",
+     "ask": "Как выбираешь проведённые записи?"
+    },
+    {
+     "pat": [
+      "compactMap { ... Int(... amountText ...) ... }"
+     ],
+     "miss": "Нет разбора сумм через compactMap и Int(...) от amountText: без него не получить числа из строк.",
+     "ask": "Как переводишь текст в число?"
+    },
+    {
+     "pat": [
+      "$a.count == $b.count",
+      "$a.count != $b.count",
+      "$a.count < $b.count",
+      "$a.count > $b.count"
+     ],
+     "miss": "Не вижу сравнения количеств. Если разобралось меньше сумм, чем проведено переводов, compactMap потерял запись.",
+     "ask": "Уточняешь ли, что ни одна сумма не потерялась?"
+    },
+    {
+     "pat": [
+      "return nil",
+      ": nil"
+     ],
+     "miss": "Плохая сумма должна сделать итог недоступным, то есть вернуть nil, а не частичную сумму.",
+     "ask": "Как сообщаешь об ошибке?"
+    },
+    {
+     "pat": [
+      "reduce(0, ...)",
+      "reduce(0) { ... }",
+      "reduce(into: 0) { ... }",
+      "reduce(into: 0, ...)"
+     ],
+     "miss": "Нет свёртки сумм: когда все числа на месте, их нужно сложить в один итог.",
+     "ask": "Как складываешь значения?"
+    }
+   ],
+   "not": [
+    {
+     "pat": [
+      "transfers.count == $a.count",
+      "$a.count == transfers.count",
+      "transfers.count != $a.count",
+      "$a.count != transfers.count"
+     ],
+     "msg": "Количество разобранных сумм сравнивается с числом всех переводов, а непроведённые не учитываются. Сравнивай с проведёнными."
+    },
+    {
+     "pat": [
+      "?? 0"
+     ],
+     "msg": "Замена nil нулём возвращает правдоподобный, но неверный итог. По условию плохая сумма делает итог недоступным."
+    },
+    {
+     "pat": [
+      "Int(...)!"
+     ],
+     "msg": "Force unwrap роняет приложение на плохой сумме. Здесь нужен результат nil, а не падение."
+    },
+    {
+     "pat": [
+      "return 0"
+     ],
+     "msg": "Возврат 0 не отличить от настоящей нулевой суммы. Для недоступного итога тип Int? даёт nil."
+    }
+   ],
+   "complete": true,
+   "swift": {
+    "prelude": "struct Transfer {\n    let recipient: String\n    let amountText: String\n    let posted: Bool\n}"
+   }
+  }
  }
 ]
