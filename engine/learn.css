@@ -58,6 +58,17 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
 #learnExplain {margin-top:10px}
 #learnFeedback:empty {display:none}
 #learn summary,.learn-project summary {cursor:pointer;color:var(--cyan);padding:6px 0}
+#learn .learn-v2-depth {border:1px solid #27363d;border-radius:8px;margin:12px 0;padding:4px 12px}
+#learn .learn-v2-depth summary {min-height:36px;align-content:center}
+#learn [data-v2-review] {text-align:left;overflow-wrap:anywhere;white-space:normal}
+#learn .learn-v2-form label,#learn .learn-v2-depth label {display:block;margin:10px 0 6px}
+#learn :is(.learn-v2-form,.learn-v2-depth) textarea {box-sizing:border-box;width:100%;min-width:0;max-width:100%;resize:vertical;cursor:text;user-select:text;
+  padding:10px;border:1px solid #3a5660;border-radius:8px;background:#05080a;color:#c4f6fb;
+  font:16px/1.5 var(--f-code,monospace);scroll-margin-top:70px}
+#learn :is(.learn-v2-form,.learn-v2-depth) :is(textarea,summary,pre):focus-visible, #learn pre[tabindex]:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
+#learn .learn-v2-next {color:var(--ink-2)}
+#learn #learnV2Editions,#learn #learnNewEdition {margin-top:12px}
+html.phone #learn .learn-v2-depth summary {min-height:44px}
 .learn-project {padding:12px 14px;margin:12px 0;border:1px solid var(--line-2);border-radius:8px;font:14px/1.6 var(--f-read);color:var(--ink-2)}
 @media(max-width:540px){
   #learnBody {padding:16px}
