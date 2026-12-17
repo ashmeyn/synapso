@@ -119,6 +119,20 @@ func title(for user: User) -> String {
 
 Экран готов к трём случаям: имя, `nil` и `""`. Осталось забрать главное.
 
+## Из числа в строку
+
+У профиля есть номер. Строка «Профиль 7» получается в два действия. Сначала достань число, затем вставь его в текст. Внутри кавычек запись `\(number)` подставляет значение в эту точку строки. Это называется интерполяцией.
+
+```swift
+func badge(number: Int?) -> String? {
+    guard let number else { return nil }
+    return "Профиль \(number)"
+}
+print(badge(number: 7) ?? "Нет профиля")
+```
+
+Поменяй 7 на nil. Теперь функция завершится на guard и до сборки строки дело не дойдёт. Выведется «Нет профиля». Для карточки с длиной имени вспомни `name?.count`. При nil получишь nil, при пустом имени — 0. Этот приём называется optional chaining.
+
 ## Что забираем с собой
 
 Три правила про коробку:
@@ -152,7 +166,6 @@ func title(for user: User) -> String {
 ```swift
 struct Address { let city: String? }
 struct User { let name: String?; let address: Address? }
-
 let city = user.address?.city ?? "Не указан"
 ```
 
