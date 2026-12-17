@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('fs'), http = require('http'), path = require('path'), {createHash}=require('node:crypto');
 const { Suite, launch, openPage, IPHONE, DIST } = require('./lib');
+const {runInNewContext}=require('node:vm');
 // Wait for the app's own database, then inspect only the synthetic fixtures in this browser context.
 function hasField({id,value}) {
   return new Promise(resolve => {
@@ -25,10 +26,41 @@ const state = (page, selector, name) => page.waitForFunction(
   {selector,name},{timeout:15000});
 const offlineView = mobile => (mobile?'#plist':'#intro')+' .offline-info';
 
+// Chromium may omit fragments in navigation requests. Exercise the actual built fetch
+// handler with the URLs WebKit handles, without relying on the emulated browser's URL shape.
+async function fragmentRouting(s, worker) {
+  const handlers={}, scope='https://fixture.invalid/synapso/', network=[], keys=[];
+  runInNewContext(worker,{
+    URL, Response,
+    self:{registration:{scope},addEventListener:(type,fn)=>{handlers[type]=fn;}},
+    caches:{match:async url=>{keys.push(url);return new Response('public shell');}},
+    fetch:async request=>{network.push(request.url);throw Error('offline fixture');}
+  });
+  const dispatch = (url,method='GET',mode='navigate')=>{
+    let response;
+    handlers.fetch({request:{url,method,mode},respondWith:pending=>{response=pending;}});
+    return response;
+  };
+  for (const suffix of ['#phone','index.html#next']) {
+    const wanted=scope+suffix, pending=dispatch(wanted);
+    const ok=pending && await (await pending).text()==='public shell';
+    await s.check(suffix+' uses the canonical cached app shell and sends the original request online',
+      ok && keys.at(-1)===scope+'index.html' && network.at(-1)===wanted);
+  }
+  for (const [label,target,method,mode] of [
+    ['query',scope+'?fixture=not-for-cache#phone'],
+    ['non-shell path',scope+'private#phone'],
+    ['another origin','https://other.invalid/synapso/#phone'],
+    ['POST',scope+'#phone','POST'],
+    ['a non-navigation GET',scope+'#phone','GET','cors']
+  ]) await s.check(label+' with a fragment is not served as the shell',dispatch(target,method,mode)===undefined);
+}
+
 async function run() {
   const s=new Suite('offline'), browser=await launch();
   const sum=text=>createHash('sha256').update(text).digest('hex');
   const currentPage=fs.readFileSync(DIST,'utf8'), currentWorker=fs.readFileSync(path.join(path.dirname(DIST),'sw.js'),'utf8');
+  await fragmentRouting(s,currentWorker);
   const build=currentWorker.match(/const build = '([a-f0-9]{20})';/)[1];
   const previousBuild=sum('older test fixture:'+build).slice(0,20);
   const oldPage=currentPage.replace(build,previousBuild);
@@ -91,9 +123,12 @@ async function run() {
       await ctx.setOffline(true);
       await page.close();
       page=await ctx.newPage(); s.page=page;
-      const response=await page.goto(url);
+      const decorated=url+(mobile?'#phone':'index.html#next');
+      const response=await page.goto(decorated);
       await state(page,view,'ready');
       await s.check(tag+': cold launch of the verified version is served by its worker',response?.fromServiceWorker());
+      await s.check(tag+': the offline page keeps its address and chosen mode',
+        page.url()===decorated && await page.evaluate(mode=>document.documentElement.classList.contains(mode),mobile?'phone':'next'));
       await page.click(entry);
       await s.check(tag+': cold restart offline restores the earlier intro draft',
         (await page.inputValue('#learnInput'))==='Начали');
