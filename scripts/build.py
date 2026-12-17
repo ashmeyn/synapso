@@ -150,11 +150,15 @@ def build_data():
     for name in ('start', 'guides', 'projects'):
         with open(P('content', name + '.json'), encoding='utf-8') as f:
             d[name] = json.load(f)
+    for i, lesson in enumerate(d['start']):
+        if not all(isinstance(lesson.get(k), str) and lesson[k].strip()
+                   for k in ('title', 'text', 'example', 'prompt', 'answer', 'retry', 'why')):
+            raise SystemExit(f'incomplete introduction: {i+1}')
     if set(d['guides']) != set(d['content']):
         raise SystemExit('guides.json must cover each topic exactly once')
     for tid, guide in d['guides'].items():
         if not all(isinstance(guide.get(k), str) and guide[k].strip()
-                   for k in ('question', 'example', 'answer', 'why', 'frame', 'transfer')):
+                   for k in ('question', 'example', 'answer', 'retry', 'why', 'frame', 'transfer')):
             raise SystemExit(f'incomplete guide: {tid}')
         hints = guide.get('steps')
         if not isinstance(hints, list) or len(hints) != 4 or not all(isinstance(h, str) and h.strip() for h in hints):

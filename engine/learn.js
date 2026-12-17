@@ -46,8 +46,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       const value = norm(el('learnInput').value);
       const insensitive = /^(да|нет|true|false|nil)$/.test(item.answer);
       if ((insensitive ? value.toLowerCase() : value) !== item.answer) {
-        el('learnFeedback').textContent = code ? 'Попробуй ещё раз. Пройди строки сверху вниз, записывая, что меняется. Проверь регистр и пробелы.' :
-          'Пока не совпало. Проверь начальное значение и последний шаг. Можно открыть разбор.';
+        el('learnFeedback').textContent = 'Попробуй ещё раз. ' + item.retry;
         el('learnExplain').hidden = false;
         return;
       }

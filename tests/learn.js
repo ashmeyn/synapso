@@ -6,7 +6,7 @@ async function run() {
   await s.check('each topic has a transfer plan and a separate exercise',
     topics.length === Object.keys(data.guides).length && topics.every(t => {
       const row = data.guides[t.id];
-      return row && row.steps.length === 4 && row.steps.every(Boolean) && row.frame.includes('___') && row.transfer && row.example && row.why && row.answer;
+      return row && row.steps.length === 4 && row.steps.every(Boolean) && row.frame.includes('___') && row.transfer && row.example && row.retry && row.why && row.answer;
     }));
   await s.check('ten lessons and eight branch projects', data.start.length === 10 && data.projects.length === 8);
   await s.check('bank questions cover every task', data.bank.every(t => t.hint && t.hint.length > 10));
@@ -23,6 +23,7 @@ async function run() {
       await page.fill('#learnInput','xyz');
       await click('#learn form button');
       await s.check(tag+': wrong answer leaves introduction incomplete', !Object.keys(await progress()).length);
+      await s.check(tag+': incorrect answer gives a specific hint', (await page.textContent('#learnFeedback')).includes(data.start[0].retry));
       for (const [i, task] of data.start.entries()) {
         await page.fill('#learnInput',task.answer);
         await page.press('#learnInput','Enter');
