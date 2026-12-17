@@ -4,7 +4,18 @@
   "title": "Ступень 1. Посчитай работу",
   "prompt": "История содержит 3 непрочитанных уведомления. Что напечатает код? Считай входы во внутренний цикл отдельно от итоговых чисел.",
   "code": "struct AppNotification { let id: Int; let sectionID: Int; let isUnread: Bool }\nlet notifications = [AppNotification(id: 1, sectionID: 7, isUnread: true),\n                AppNotification(id: 2, sectionID: 7, isUnread: true),\n                AppNotification(id: 3, sectionID: 9, isUnread: true)]\nvar checks = 0\nvar counts: [Int: Int] = [:]\nfor notification in notifications {\n    var count = 0\n    for candidate in notifications {\n        checks += 1\n        if candidate.sectionID == notification.sectionID { count += 1 }\n    }\n    counts[notification.sectionID] = count\n}\nprint(checks, counts[7, default: 0], counts[9, default: 0])",
-  "key": "9 2 1. Каждое из трёх уведомлений запускает три проверки: 3 × 3. Правильные счётчики не означают, что история просмотрена только один раз."
+  "key": "9 2 1. Каждое из трёх уведомлений запускает три проверки: 3 × 3. Правильные счётчики не означают, что история просмотрена только один раз.",
+  "check": {
+   "for": "cf460babff",
+   "outs": [
+    [
+     "9 2 1"
+    ]
+   ],
+   "why": [
+    "Для каждого из трёх уведомлений просматриваются все три. В разделе 7 два элемента, в разделе 9 один."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +50,34 @@
   "title": "Ступень 6. Повторная доставка уведомления",
   "prompt": "В пустую локальную историю пришёл batch. Посчитай каждое уведомление по id только один раз; сначала сохраняй увиденный id, затем учитывай isUnread. Назови время прохода и дополнительную память для этой партии. Это добавления новых уведомлений, не изменения прежних.",
   "code": "struct AppNotification { let id: Int; let sectionID: Int; let isUnread: Bool }\nlet batch = [AppNotification(id: 1, sectionID: 7, isUnread: true),\n             AppNotification(id: 1, sectionID: 7, isUnread: true),\n             AppNotification(id: 2, sectionID: 9, isUnread: false)]\nvar seenIDs: Set<Int> = []\nvar counts: [Int: Int] = [:]\n// Дедупликация по id, счётчик по sectionID.",
-  "key": "struct AppNotification { let id: Int; let sectionID: Int; let isUnread: Bool }\nlet batch = [AppNotification(id: 1, sectionID: 7, isUnread: true),\n             AppNotification(id: 1, sectionID: 7, isUnread: true),\n             AppNotification(id: 2, sectionID: 9, isUnread: false)]\nvar seenIDs: Set<Int> = []\nvar counts: [Int: Int] = [:]\nfor notification in batch {\n    if seenIDs.insert(notification.id).inserted && notification.isUnread {\n        counts[notification.sectionID, default: 0] += 1\n    }\n}\nprint(counts[7, default: 0], counts[9, default: 0], seenIDs.count)\n\nБудет 1 0 2. Для n входных уведомлений проход O(n) в среднем; память включает все уникальные id, поэтому до O(n), а не только число разделов. Изменения прежнего уведомления требуют отдельного правила обновления."
+  "key": "struct AppNotification { let id: Int; let sectionID: Int; let isUnread: Bool }\nlet batch = [AppNotification(id: 1, sectionID: 7, isUnread: true),\n             AppNotification(id: 1, sectionID: 7, isUnread: true),\n             AppNotification(id: 2, sectionID: 9, isUnread: false)]\nvar seenIDs: Set<Int> = []\nvar counts: [Int: Int] = [:]\nfor notification in batch {\n    if seenIDs.insert(notification.id).inserted && notification.isUnread {\n        counts[notification.sectionID, default: 0] += 1\n    }\n}\nprint(counts[7, default: 0], counts[9, default: 0], seenIDs.count)\n\nБудет 1 0 2. Для n входных уведомлений проход O(n) в среднем; память включает все уникальные id, поэтому до O(n), а не только число разделов. Изменения прежнего уведомления требуют отдельного правила обновления.",
+  "check": {
+   "for": "a4e45c9866",
+   "must": [
+    {
+     "pat": [
+      "insert",
+      "contains"
+     ],
+     "ask": "Проверяешь ли, встречался ли id раньше?",
+     "miss": "Проверь этот момент в своём варианте. Проверяешь ли, встречался ли id раньше?"
+    },
+    {
+     "pat": [
+      "isUnread"
+     ],
+     "ask": "Отличаешь ли непрочитанные уведомления?",
+     "miss": "Проверь этот момент в своём варианте. Отличаешь ли непрочитанные уведомления?"
+    },
+    {
+     "pat": [
+      "sectionID"
+     ],
+     "ask": "Связан ли счётчик с разделом?",
+     "miss": "Проверь этот момент в своём варианте. Связан ли счётчик с разделом?"
+    }
+   ]
+  }
  },
  {
   "id": "s7",

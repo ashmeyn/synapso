@@ -48,7 +48,7 @@ async function run() {
   try {
     let r = run1('node', clean, 'check_rubrics.js');
     await s.check('the repository rubrics pass the guard', r.status === 0 && /rubrics ok/.test(r.stdout), (r.stdout + r.stderr).slice(-600));
-    await s.check('the pilot has rubrics: 5 topics × 10 tasks', /: 50 rubrics ok/.test(r.stdout), r.stdout);
+    await s.check('six complete topics plus two steps in eight more', /: 76 rubrics ok/.test(r.stdout), r.stdout);
     for (const [name, expect, breakIt] of CASES) {
       const dir = copyTree();
       try {
@@ -71,7 +71,7 @@ async function run() {
       r = run1('python3', dir, 'build.py');
       await s.check('the build passes after the stamp', r.status === 0 && /built dist/.test(r.stdout), (r.stdout + r.stderr).slice(-300));
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-    // what reaches the page: the rubric without its build-time stamp; topics outside the pilot have none
+    // what reaches the page: the rubric without its build-time stamp; new beginner checks alongside the pilot
     r = run1('python3', clean, 'build.py');
     const html = fs.readFileSync(path.join(clean, 'dist', 'index.html'), 'utf8');
     const m = html.match(/<script[^>]*id="data"[^>]*>([\s\S]*?)<\/script>/);
@@ -81,8 +81,11 @@ async function run() {
       const st = data.content.opt.steps, bank = data.bank.filter(b => b.check);
       await s.check('pilot steps carry the rubric into the page', st.every(x => x.check) && data.content.weak.steps.every(x => x.check));
       await s.check('the build-time stamp stays out of the page', st.every(x => !('for' in x.check)) && bank.every(b => !('for' in b.check)));
-      await s.check('pilot bank tasks carry the rubric', bank.length === 15, bank.length);
-      await s.check('topics outside the pilot have no rubric', data.content.coll.steps.every(x => !x.check));
+      await s.check('six topics cover three bank tasks each', bank.length === 18, bank.length);
+      await s.check('all Swift basics cover predictions and transfer',
+        ['opt','coll','func','enum','flow','hof','err','skel','bigo','setdict'].every(id =>
+          data.content[id].steps[0].check.outs && data.content[id].steps[5].check.must));
+      await s.check('tasks without checks remain ungraded', !data.content.coll.steps[1].check);
     }
   } finally { fs.rmSync(clean, { recursive: true, force: true }); }
   return { name: s.name, passed: s.passed, failed: s.failed, warnings: s.warnings };

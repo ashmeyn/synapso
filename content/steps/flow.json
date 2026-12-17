@@ -4,7 +4,20 @@
   "title": "Ступень 1. Предскажи маршрут",
   "prompt": "Что вернёт функция для трёх записей? Объясни ранний выход.",
   "code": "enum Priority { case normal, urgent, muted }\nstruct Notice { let id: Int?; let priority: Priority }\nfunc message(_ t: Notice) -> String? {\n    guard let n = t.id else { return nil }\n    switch t.priority {\n    case .normal: return \"Уведомление \\(n)\"\n    case .urgent: return \"СРОЧНО \\(n)\"\n    case .muted: return nil\n    }\n}\nprint(message(Notice(id: nil, priority: .urgent)) as Any)\nprint(message(Notice(id: 3, priority: .urgent)) as Any)",
-  "key": "Optional(nil) выводится как nil, второй результат — Optional(\"СРОЧНО 3\"). guard прекращает функцию при отсутствующем IDе; switch выбирает подпись только после проверки."
+  "key": "Optional(nil) выводится как nil, второй результат — Optional(\"СРОЧНО 3\"). guard прекращает функцию при отсутствующем IDе; switch выбирает подпись только после проверки.",
+  "check": {
+   "for": "48369a5048",
+   "outs": [
+    [
+     "nil",
+     "Optional(\"СРОЧНО 3\")"
+    ]
+   ],
+   "why": [
+    "Нет id, поэтому guard сразу завершает функцию.",
+    "Для срочного сообщения с номером 3 возвращается строка внутри Optional."
+   ]
+  }
  },
  {
   "id": "s2",
@@ -39,7 +52,41 @@
   "title": "Ступень 6. Отдельный лимит",
   "prompt": "Сделай функцию с параметром limit. При limit <= 0 верни пустой массив, иначе возьми не больше limit показанных записей.",
   "code": "func firstMessages(_ notices: [Notice], limit: Int) -> [String] {\n    // Сначала проверь лимит.\n    // Потом message, continue и break.\n}",
-  "key": "func firstMessages(_ notices: [Notice], limit: Int) -> [String] {\n    guard limit > 0 else { return [] }\n    var result: [String] = []\n    for notice in notices {\n        guard let text = message(notice) else { continue }\n        result.append(text)\n        if result.count == limit { break }\n    }\n    return result\n}\n\nРанний выход убирает бессмысленный цикл при нулевом лимите. Ограничение по result.count относится к принятым записям."
+  "key": "func firstMessages(_ notices: [Notice], limit: Int) -> [String] {\n    guard limit > 0 else { return [] }\n    var result: [String] = []\n    for notice in notices {\n        guard let text = message(notice) else { continue }\n        result.append(text)\n        if result.count == limit { break }\n    }\n    return result\n}\n\nРанний выход убирает бессмысленный цикл при нулевом лимите. Ограничение по result.count относится к принятым записям.",
+  "check": {
+   "for": "944577cb63",
+   "must": [
+    {
+     "pat": [
+      "limit > 0",
+      "limit <= 0",
+      "limit < 1",
+      "limit >= 1"
+     ],
+     "ask": "Что получит экран при неположительном лимите?",
+     "miss": "Проверь этот момент в своём варианте. Что получит экран при неположительном лимите?"
+    },
+    {
+     "pat": [
+      "message ("
+     ],
+     "ask": "Применяешь ли правила отбора к каждой записи?",
+     "miss": "Проверь этот момент в своём варианте. Применяешь ли правила отбора к каждой записи?"
+    },
+    {
+     "pat": [
+      "break",
+      "prefix",
+      "return result"
+     ],
+     "ask": "Где прекращается набор показанных сообщений?",
+     "miss": "Проверь этот момент в своём варианте. Где прекращается набор показанных сообщений?"
+    }
+   ],
+   "swift": {
+    "prelude": "enum Priority { case normal, urgent, muted }\nstruct Notice { let id: Int?; let priority: Priority }\nfunc message(_ t: Notice) -> String? {\n    guard let n = t.id else { return nil }\n    switch t.priority {\n    case .normal: return \"Уведомление \\(n)\"\n    case .urgent: return \"СРОЧНО \\(n)\"\n    case .muted: return nil\n    }\n}"
+   }
+  }
  },
  {
   "id": "s7",
