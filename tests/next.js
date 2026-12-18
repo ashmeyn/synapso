@@ -5,7 +5,9 @@
 //      safe-area padding on every side, wide tables scroll inside themselves
 //   node tests/next.js --contrast   prints the contrast table of the key texts
 'use strict';
-const { Suite, launch, openPage, ensureDist, docOverflow, IPHONE } = require('./lib');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { Suite, launch, openPage, ensureDist, docOverflow, IPHONE, OUT } = require('./lib');
 const { desktopUi, phoneUi } = require('./ui');
 
 const ANSWER = 'let name: String? = nil\nif let name {\n    print(name)\n} else {\n    print("no name")\n}';
@@ -119,27 +121,43 @@ async function run() {
     }
 
     // ---- 2. classic is untouched: same pixels with and without the NEXT stylesheets ----
+    const nextCss = (page, disabled) => page.evaluate(off => { document.getElementById('themeNext').sheet.disabled = off; }, disabled);
     for (const ui of [phoneUi, desktopUi]) {
-      const shots = {};
+      const pairs = new Map(['lesson', 'practice', 'practice after the key'].map(name => [name, true]));
       for (const strip of [false, true]) {
         const { ctx, page } = await openPage(browser, s, { ...ui.ctx, reducedMotion: 'reduce' }, ui.hash, { noGL: true });
-        if (strip) await page.evaluate(() => document.getElementById('themeNext').remove());
-        await page.addStyleTag({ content: 'canvas,#brain,.xcur,.caret{visibility:hidden!important}' });   // the backdrop is random on every load
-        await ui.ready(page); await ui.open(page, 'opt');
-        if (await page.isVisible('#rootsSkip')) await page.click('#rootsSkip');
-        await page.mouse.move(700, 500).catch(() => {});
-        await page.waitForTimeout(900);
-        const a = await page.screenshot();
-        await page.click('#tab-practice'); await page.waitForTimeout(1200);
-        const b = await page.screenshot();
-        await page.evaluate(a => { const t = document.getElementById('ans'); t.value = a; t.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('showKey').click(); }, ANSWER);
-        await page.waitForTimeout(1800);
-        const c = await page.screenshot();
-        shots[strip] = [a, b, c];
-        await ctx.close();
+        try {
+          await nextCss(page, strip);
+          await page.addStyleTag({ content: 'canvas,#brain,.xcur,.caret{visibility:hidden!important}' });
+          // Hold the browser's raster, focus and lesson state constant. Change only the sheet; still compare exact PNGs.
+          // Run both initial CSS states so this is not limited to a route laid out with the stylesheet enabled.
+          const compare = async name => {
+            const a = await page.screenshot({ animations: 'disabled' });
+            await nextCss(page, !strip);
+            const b = await page.screenshot({ animations: 'disabled' });
+            await nextCss(page, strip);
+            if (a.equals(b)) return;
+            pairs.set(name, false);
+            await fs.mkdir(OUT, { recursive: true });
+            const label = 'next-classic-' + ui.name + '-' + name.replaceAll(' ', '-') + (strip ? '-initially-off' : '-initially-on');
+            await Promise.all([
+              fs.writeFile(path.join(OUT, label + '-with.png'), strip ? b : a),
+              fs.writeFile(path.join(OUT, label + '-without.png'), strip ? a : b),
+            ]);
+          };
+          await ui.ready(page); await ui.open(page, 'opt');
+          if (await page.isVisible('#rootsSkip')) await page.click('#rootsSkip');
+          await page.mouse.move(700, 500);
+          await page.waitForTimeout(900);
+          await compare('lesson');
+          await page.click('#tab-practice'); await page.waitForTimeout(1200);
+          await compare('practice');
+          await page.evaluate(a => { const t = document.getElementById('ans'); t.value = a; t.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('showKey').click(); }, ANSWER);
+          await page.waitForTimeout(1800);
+          await compare('practice after the key');
+        } finally { await ctx.close(); }
       }
-      ['lesson', 'practice', 'practice after the key'].forEach((n, i) => s.check(`classic ${ui.name}: ${n} is pixel-identical without the NEXT stylesheets`, shots[false][i].equals(shots[true][i])));
-      await new Promise(r => setTimeout(r, 0));
+      for (const [name, same] of pairs) await s.check('classic ' + ui.name + ': ' + name + ' is pixel-identical without the NEXT stylesheets', same);
     }
 
     // ---- 3. NEXT audits ----

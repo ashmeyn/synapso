@@ -95,11 +95,14 @@ async function scenario(s, b, ui, theme) {
   await answer(0, 'yes'); c = await card();
   await s.check(`${tag}: «да, меняет» closes «ВСПОМНИЛ»`, c.ok === true && c.no === false, c);
 
-  await step('opt', 0, 'Гость\nГость\n5\nоператор заменил пустую строку на запасное значение'); c = await card();
+  await step('opt', 0, 'Гость\nГость\n5'); c = await card();
   await s.check(`${tag}: a known wrong output → «НЕВЕРНО» names the misconception`, c.v === 'no' && /пуст/i.test(c.text) && c.ok === true, c);
-  await step('opt', 0, 'Гость\n\n0\nпустая строка это не nil, поэтому она остаётся'); c = await card();
+  await step('opt', 0, 'Гость\n\n0'); c = await card();
   await s.check(`${tag}: matched output is labelled «Вывод совпал», with a separate explanation note`,
     c.v === 'ok' && /Вывод совпал/.test(c.text) && /Пояснение.*не проверяет/.test(c.text), c);
+  await step('opt', 0, 'Гость\n\n0\nпустая строка это не nil, поэтому она остаётся'); c = await card();
+  await s.check(tag + ': pilot does not guess whether extra text is stdout or an explanation',
+    c.v === 'unsure' && /отдельных полях/.test(c.text), c);
 
   await step('opt', 4, 'nil это когда значения нет, поэтому нужно проверять'); c = await card();
   await s.check(`${tag}: an oral answer gets questions, never «верно» or «неверно»`, c.v === 'check' && c.qs >= 2 && !/НЕВЕРНО|ВЕРНО\b(?! )/.test(c.text.split('\n')[0].replace('ПРОВЕРЬ', '')), c);

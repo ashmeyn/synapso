@@ -383,8 +383,11 @@ button:disabled{cursor:not-allowed}
 #brain.intro .overlay *{pointer-events:none!important}
 #brain.intro canvas{pointer-events:none}
 /* fx */
-html, html *{cursor:none!important}
-.xcur{position:fixed;left:0;top:0;width:28px;height:28px;z-index:9999;pointer-events:none;opacity:0;transition:opacity .2s;will-change:transform,width,height}
+/* Suppress the native cursor only while the matching decoration is actually visible. */
+html.cursor-custom:not(:has(dialog[open])),html.cursor-custom:not(:has(dialog[open])) *{cursor:none!important}
+html:has(dialog[open]) :is(.xcur,.xcur-ring){display:none}
+:where(textarea,input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=password],[type=tel],[type=number]),[contenteditable]:not([contenteditable=false])){cursor:text}
+.xcur{position:fixed;left:0;top:0;width:28px;height:28px;z-index:9999;pointer-events:none;opacity:0;will-change:transform,width,height}
 .xcur.on{opacity:1}
 .xcur i{position:absolute;width:7px;height:7px;border:solid rgba(242,244,245,.8);transition:border-color .15s,width .15s,height .15s}
 .xcur i:nth-child(1){left:0;top:0;border-width:1px 0 0 1px}
@@ -398,8 +401,6 @@ html, html *{cursor:none!important}
 .xcur.btn i{width:9px;height:9px}
 .xcur.btn b{opacity:0}
 .xcur.btn{filter:drop-shadow(0 0 6px rgba(45,226,230,.45))}
-.xcur.text i{opacity:0}
-.xcur.text b{width:2px;height:20px;margin:-10px 0 0 -1px;opacity:1}
 .xcur.down i{border-color:var(--cyan)}
 .xcur-ring{position:fixed;left:0;top:0;width:10px;height:10px;margin:-5px 0 0 -5px;border:1px solid var(--cyan);border-radius:50%;pointer-events:none;z-index:9998;animation:curRing .45s ease-out forwards}
 @keyframes curRing{to{transform:scale(5);opacity:0}}

@@ -64,7 +64,7 @@ self.addEventListener('message', event => {
 
 self.addEventListener('fetch', event => {
   const req = event.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== scope.origin || url.search) return;
+  if (req.method !== 'GET' || url.origin !== scope.origin || url.search || req.headers.has('Authorization')) return;
   // WebKit can include #phone/#next in a navigation request. Ignore the fragment for this
   // exact cache lookup only; fetch the original Request and leave the browser's URL intact.
   const navigation = req.mode === 'navigate' ? url.href.split('#', 1)[0] : null;

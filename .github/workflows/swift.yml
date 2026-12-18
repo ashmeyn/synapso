@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - 'content/steps/**'
+      - 'content/start_v2.json'
       - 'content/bank/**'
       - 'engine/check.js'
       - 'scripts/swift_check.js'
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'content/steps/**'
+      - 'content/start_v2.json'
       - 'content/bank/**'
       - 'engine/check.js'
       - 'scripts/swift_check.js'

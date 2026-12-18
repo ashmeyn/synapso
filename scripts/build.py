@@ -145,11 +145,68 @@ def rubric_guard():
         raise SystemExit((r.stdout + r.stderr).strip() + '\nrubric guard failed (rules: scripts/check_rubrics.js, docs/content-format.md)')
 
 
+def validate_start_v2(course):
+    def texts(obj, keys):
+        return all(isinstance(obj.get(k), str) and obj[k].strip() for k in keys)
+
+    def strings(values, allow_empty=False):
+        return isinstance(values, list) and bool(values) and all(
+            isinstance(value, str) and (allow_empty or value.strip()) for value in values)
+
+    lessons, finale, bridge = (course[k] for k in ('lessons', 'finale', 'optionalBridge'))
+    ids = [row['id'] for row in lessons] + [finale['id']]
+    if len(lessons) != 10 or len(set(ids)) != len(ids) or not all(re.fullmatch(r'[a-z][a-z0-9-]+', k) for k in ids):
+        raise SystemExit('start_v2: ten lessons and one finale with distinct stable IDs are required')
+    for row in lessons:
+        worked, practice = row['worked'], row['practice']
+        if not (texts(row, ('title', 'short', 'transfer', 'next')) and texts(worked, ('code',)) and
+                texts(practice, ('code', 'prompt', 'why')) and strings(worked['before']) and strings(worked['after']) and
+                all(strings(part['output'], allow_empty=True) and
+                    ('setup' not in part or texts(part, ('setup',))) for part in (worked, practice))):
+            raise SystemExit(f'incomplete start_v2 lesson: {row["id"]}')
+    if not (texts(finale, ('title', 'short', 'task', 'transfer', 'next', 'code')) and
+            finale['links'] and all(texts(link, ('label',)) and link['lesson'] in ids[:-1] for link in finale['links']) and
+            len(finale['cases']) == 3 and all(texts(case, ('label',)) and strings(case['output'], allow_empty=True) and
+                (i == 0 or bool(case.get('edits')) and all(texts(edit, ('from','to')) for edit in case['edits']))
+                for i, case in enumerate(finale['cases'])) and
+            texts(bridge, ('short', 'code', 'why')) and strings(bridge['output'])):
+        raise SystemExit('incomplete start_v2 finale or Optional bridge')
+
+
+
+OPTIONAL_FOLLOWUPS = {'opt/s1', 'bank/opt-b1', 'bank/opt-b2'}
+
+
+def optional_followup(task, ref):
+    row = task.get('optionalFollowup')
+    if ref not in OPTIONAL_FOLLOWUPS:
+        if row is not None:
+            raise SystemExit(f'optionalFollowup is not enabled for {ref}')
+        return {}
+    def text(obj, key):
+        return isinstance(obj.get(key), str) and bool(obj[key].strip())
+
+    if not isinstance(row, dict) or not all(text(row, k) for k in ('id', 'title', 'code')):
+        raise SystemExit(f'missing optionalFollowup for {ref}')
+    out, rule = row.get('output'), row.get('rule')
+    if not (re.fullmatch(r'[a-z][a-z0-9-]+', row['id']) and isinstance(out, list) and out and
+            all(isinstance(line, str) and '\n' not in line and '\r' not in line for line in out) and any(out) and
+            isinstance(rule, dict) and all(text(rule, k) for k in ('question', 'why')) and
+            isinstance(rule.get('choices'), list) and len(rule['choices']) == 3 and
+            all(isinstance(choice, str) and choice.strip() for choice in rule['choices']) and
+            len(set(rule['choices'])) == 3 and type(rule.get('correct')) is int and 0 <= rule['correct'] < 3):
+        raise SystemExit(f'invalid optionalFollowup for {ref}')
+    return {'optionalFollowup': row}
+
+
 def build_data():
     d = {k: load(k) for k in ('content', 'tasks', 'bank', 'cases', 'ref')}
     for name in ('start', 'guides', 'projects'):
         with open(P('content', name + '.json'), encoding='utf-8') as f:
             d[name] = json.load(f)
+    with open(P('content', 'start_v2.json'), encoding='utf-8') as f:
+        d['startV2'] = json.load(f)
+    validate_start_v2(d['startV2'])
     for i, lesson in enumerate(d['start']):
         if not all(isinstance(lesson.get(k), str) and lesson[k].strip()
                    for k in ('title', 'text', 'example', 'prompt', 'answer', 'retry', 'why')):
@@ -182,6 +239,7 @@ def build_data():
                     s['points'] = [inline(x) for x in pts]
                 elif lines > LONG_KEY:
                     LONG_WITHOUT_POINTS.append(f'{sid}/{s["id"]}')
+                optional_followup(s, sid + '/' + s['id'])
                 if 'check' in s:
                     s['check'] = page_check(s['check'])
             d['content'][sid]['steps'] = steps
@@ -195,6 +253,7 @@ def build_data():
             d['bank'].append({'id': x['id'], 'topics': x['topics'], 'type': x['type'], 'title': x['title'],
                               'prompt': x['prompt'], 'code': x['code'], 'key': x['key'],
                               'added': x.get('added', '2026-10-11'), 'mins': x.get('mins', 6),
+                              **optional_followup(x, 'bank/' + x['id']),
                               **({'check': page_check(x['check'])} if 'check' in x else {})})
     with open(P('content', 'bank-guides.json'), encoding='utf-8') as f:
         questions = json.load(f)

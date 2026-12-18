@@ -19,7 +19,13 @@ async function run() {
       const click = sel => page.click(sel);
       const progress = () => page.evaluate(() => JSON.parse(localStorage.getItem('pm.learn') || '{}'));
       const openStart = () => click((phone ? '#plist' : '#intro')+' [data-learn="start"]');
+      // This suite exercises the retained v1 path and the existing Optional checks.
+      // A genuine old draft exposes the edition chooser; fresh v2 is tested separately.
+      await page.evaluate(() => localStorage.setItem('pm.studyDraft',JSON.stringify({'intro.0':'старый черновик'})));
+      await page.reload();
       await openStart();
+      await click('#learnChooseOld');
+      await s.check(tag+': archived first print keeps its old draft', (await page.inputValue('#learnInput'))==='старый черновик');
       await s.check(tag+': one entry starts at the first print',
         (await page.textContent('#learnTitle'))===data.start[0].title);
       await page.fill('#learnInput','xyz');
@@ -158,8 +164,19 @@ async function run() {
         await page.inputValue('#ans')===partial && (await page.textContent('#learnStatus')).includes('с разбором'));
       await page.reload();
       await page.waitForSelector('#main.is-topic');
-      await s.check(tag+': routed Optional draft survives reload', (await taskTitle()).includes('Срок доставки посылки') &&
-        await page.inputValue('#ans')===partial);
+      // Do not sample the temporarily mounted editor while the restored topic is still fading in.
+      await page.waitForFunction(()=>{
+        const pane=document.getElementById('pane-practice'), topic=document.getElementById('topic');
+        return !pane.hidden && Number(getComputedStyle(topic).opacity)>=0.99 &&
+          pane.querySelector('.step-title')?.textContent.includes('Срок доставки посылки');
+      });
+      const restored=await page.evaluate(()=>({
+        title:document.querySelector('#pane-practice .step-title').textContent,
+        answer:document.getElementById('ans').value,
+        stored:JSON.parse(localStorage.getItem('pm.bankAns.opt-b2')||'null')
+      }));
+      await s.check(tag+': routed Optional draft survives reload', restored.title.includes('Срок доставки посылки') &&
+        restored.answer===partial && restored.stored===partial,restored);
       await grade(data.bank.find(x=>x.id==='opt-b2').check.accept[0]);
       await s.check(tag+': assisted Optional does not count as a first solo attempt', !(await progress())['solo.opt']);
       await click('#winClose');

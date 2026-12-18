@@ -187,12 +187,12 @@ let saveWarned=false;
 function saveFailed(k){ if(saveWarned || String(k).indexOf("pm.")!==0) return; saveWarned=true;
   let w=document.getElementById("saveWarn");
   if(!w){ w=document.createElement("div"); w.id="saveWarn"; w.className="savewarn"; w.setAttribute("role","alert");
-    w.innerHTML='<span><b>ПРОГРЕСС НЕ СОХРАНЯЕТСЯ.</b> Браузер не даёт записать данные: хранилище переполнено или закрыто (частный режим). Ответы на этой странице пропадут после перезагрузки.</span><button type="button" class="fontbtn" id="saveWarnExp">ЭКСПОРТ ПРОГРЕССА ↓</button><button type="button" class="fontbtn" id="saveWarnX" aria-label="Закрыть">×</button>';
+    w.innerHTML='<span><b>ПРОГРЕСС НЕ СОХРАНЯЕТСЯ.</b> Браузер не подтвердил последнюю запись. Скопируй важный текст перед перезагрузкой: экспорт не включает черновики.</span><button type="button" class="fontbtn" id="saveWarnExp">ЭКСПОРТ ПРОГРЕССА ↓</button><button type="button" class="fontbtn" id="saveWarnX" aria-label="Закрыть">×</button>';
     document.body.appendChild(w);
     document.getElementById("saveWarnX").addEventListener("click",()=>{ w.hidden=true; });
     document.getElementById("saveWarnExp").addEventListener("click",()=>{ const b=document.getElementById("exportBtn"); if(b) b.click(); }); }
   w.hidden=false; }
-/* ask the browser not to evict localStorage (Safari drops it after 7 days without a visit); once per page, on the first progress write */
+/* Request durable browser storage once per page; browsers may deny it. */
 let persistAsked=false;
 function askPersist(){ if(persistAsked) return; persistAsked=true; try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p=>p||navigator.storage.persist()).catch(()=>{}); }catch(e){} }
 let seed = 20261010;
@@ -1601,12 +1601,13 @@ function ackSub(res, kind){
 function ackMount(task, answer){
   if(!ackOn() || !task || !task.check || typeof SynCheck==="undefined") return null;
   const box=$("keyBox"), okB=$("okBtn"), partB=$("partBtn"), noB=$("noBtn"); if(!box || !okB || !partB || !noB) return null;
-  let res=null; try{ res=SynCheck.verdict(answer, task); }catch(e){ res=null; }
+  let res=null; try{ res=study.pilotVerdict(task, answer) || SynCheck.verdict(answer, task); }catch(e){ res=null; }
   if(!res || !ACK_NAME[res.v]) return null;
   const kind=SynCheck.kindOf(task.check), qs=res.qs||[], st={res, kind, q:qs.map(()=>""), disp:false};
   st.open=()=>res.v!=="check" || st.q.every(a=>a);
   st.blocked=()=>res.v==="no" ? !st.disp : res.v==="check" ? st.q.some((a,i)=>a===qs[i].bad) : false;
-  const title=res.v==="ok" && kind==="predict" ? "Вывод совпал" : ACK_NAME[res.v];
+  const title=res.v!=="ok" ? ACK_NAME[res.v] : kind==="predict" ? "Вывод совпал" :
+    task.optionalFollowup && kind==="code" ? "Совпало с проверенным вариантом" : ACK_NAME.ok;
   const html=`<div class="ack ack-${res.v}" id="ack" role="status" data-v="${res.v}" data-why="${esc(res.why||"")}">
     <div class="ack-h"><b>${title}</b><span>${esc(ackSub(res, kind))}</span></div>
     ${(res.msgs||[]).length ? `<ul class="ack-m">${res.msgs.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>` : ""}
@@ -1708,8 +1709,8 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const limit = s.check && s.check.outs ? Math.max(1, Math.min(GATE_CHARS,
     ...s.check.outs.map(lines=>lines.join("").replace(/\s/g,"").length))) : GATE_CHARS;
   const bst = inBank ? bankStat(s.id) : null;
-  const precheckMode = t.id==="opt" && !blind && !redo && (!inBank || !bst.last) &&
-    ((s.id==="s1" || s.id==="opt-b1") && s.check?.outs ? "predict" : s.id==="opt-b2" && s.check ? "code" : "");
+  // Ordinary repeats may use the same local exercise. Blind recall and strict mode still hide assistance.
+  const precheckMode = t.id==="opt" && !blind && s.optionalFollowup && (s.check?.outs ? "predict" : "code");
   pane.innerHTML = `<div class="ladder">${ladder}</div>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
@@ -1939,7 +1940,9 @@ function optionalTransfer(){
   const bank=bankFor("opt");
   const order=["opt-b2","opt-b1","opt-b3"].map(id=>bank.findIndex(s=>s.id===id)).filter(i=>i>=0);
   // Do not discard an unfinished draft merely because the learner opened a hint.
-  const draft=order.find(i=>!bankStat(bank[i].id).last && store.get("pm.bankAns."+bank[i].id, "").trim());
+  const unfinished=i=>!bankStat(bank[i].id).last;
+  const draft=order.find(i=>unfinished(i) && store.get("pm.bankAns."+bank[i].id, "").trim())
+    ?? order.find(i=>unfinished(i) && study.hasPilotDraft(bank[i]));
   if(draft!==undefined) return draft;
   return order.find(i=>study.fresh(bank[i].id,bankStat(bank[i].id))) ?? pickBank("opt", null, true);
 }
@@ -2259,39 +2262,81 @@ refreshRun(); refreshBackupNote();
 
 /* ---------- global cursor ---------- */
 (function globalCursor(){
-  const cur=$("cur"), txt=$("curTxt"); if(PHONE || window.matchMedia("(pointer: coarse)").matches){ document.documentElement.style.setProperty("cursor","auto"); cur.remove(); return; }
-  let x=-100,y=-100, px=-100, py=-100, cw=28, ch=28, inside=false, target=null, down=false;
+  const cur=$("cur"), root=document.documentElement, dialog=$("learn");
+  if(PHONE){ cur.remove(); return; }
+  let x=0,y=0,px=0,py=0,cw=28,ch=28,tracked=false,target=null,down=false,drawn=false;
+  let last=performance.now(), settled=true, locked=false, busyUntil=0;
+  const rings=new Set();
   const SEL="button:not(:disabled), a[href], [role=tab], label[for], summary, .qa, .rung, .blabel, .pal-list button, input[type=range]";
-  document.addEventListener("pointermove",e=>{ x=e.clientX; y=e.clientY; inside=true; target=e.target; },{passive:true});
-  document.addEventListener("pointerleave",()=>{ inside=false; });
-  document.documentElement.addEventListener("mouseleave",()=>{ inside=false; });
-  document.addEventListener("pointerdown",e=>{ down=true; const r=document.createElement("div"); r.className="xcur-ring"; r.style.left=e.clientX+"px"; r.style.top=e.clientY+"px"; document.body.appendChild(r); setTimeout(()=>r.remove(),500); });
-  document.addEventListener("pointerup",()=>{ down=false; });
-  let last=performance.now(), settled=false, locked=false, busyUntil=0;
-  function loop(now){
-    const dt=Math.min(0.05,(now-last)/1000); last=now;
-    let tx=x, ty=y, tw=28, th=28, mode="";
-    let el = target && target.closest ? target.closest(SEL) : null; if(el && el.closest("#brain.intro, #brain.mini .overlay")) el=null;
-    const field = target && target.closest ? target.closest("textarea, input[type=text], input:not([type])") : null;
-    if(window.mapLock && !el){ tx=window.mapLock.x; ty=window.mapLock.y; tw=20; th=20; mode="lock"; txt.textContent=""; }
-    else if(el && el.isConnected){ const r=el.getBoundingClientRect(); if(r.width<480 && r.height<140){ tx=r.left+r.width/2; ty=r.top+r.height/2; tw=r.width+12; th=r.height+10; } else { tw=36; th=36; } mode="btn"; txt.textContent=""; }
-    else if(field){ mode="text"; tw=12; th=24; txt.textContent=""; }
-    else { txt.textContent = ""; }
-    const k=Math.min(1,dt*(mode==="btn"?18:mode==="lock"?22:30));
-    px+=(tx-px)*k; py+=(ty-py)*k; cw+=(tw-cw)*Math.min(1,dt*16); ch+=(th-ch)*Math.min(1,dt*16);
-    const sc = down ? 0.82 : 1;
-    cur.style.width=cw.toFixed(1)+"px"; cur.style.height=ch.toFixed(1)+"px";
-    cur.style.transform=`translate(${(px-cw/2).toFixed(1)}px,${(py-ch/2).toFixed(1)}px) scale(${sc})`;
-    cur.className="xcur"+(inside?" on":"")+(mode?" "+mode:"")+(down?" down":"");
-    window.curPos={x:px,y:py,inside};
-    settled = Math.abs(tx-px)<0.05 && Math.abs(ty-py)<0.05 && Math.abs(tw-cw)<0.05 && Math.abs(th-ch)<0.05; locked = mode==="lock";
+  const native="textarea, input:not([type]), input:is([type=text],[type=search],[type=email],[type=url],[type=password],[type=tel],[type=number]), [contenteditable]:not([contenteditable=false]), .split, :disabled";
+  const canDraw=()=>tracked && target?.isConnected && !dialog?.open && !target.closest(native);
+  function useNative(){
+    if(drawn){
+      drawn=false;
+      root.classList.remove("cursor-custom");
+      cur.className="xcur";
+      window.curPos={x,y,inside:false};
+    }
+    settled=true; locked=false;
   }
-  /* the cursor box moves only until it reaches its target; on the map a locked node keeps moving with the brain */
-  const curLoop=makeLoop(loop, now=>!settled || now<busyUntil || (locked && isMapMode()));
-  const stir=()=>{ busyUntil=performance.now()+700; curLoop.wake(); };
-  ["pointermove","pointerdown","pointerup","pointerleave","wheel","keydown","keyup","click"].forEach(n=>document.addEventListener(n,stir,{passive:true}));
-  document.addEventListener("scroll",stir,{passive:true,capture:true}); window.addEventListener("resize",stir);
-  curLoop.wake();
+  function forget(){
+    tracked=false; target=null; down=false;
+    for(const ring of rings) ring.remove(); rings.clear();
+    useNative(); curLoop.stop();
+  }
+  function loop(now){
+    if(!canDraw()){ useNative(); return; }
+    const dt=Math.min(.05,(now-last)/1000); last=now;
+    let tx=x, ty=y, tw=28, th=28, style="";
+    let el=target.closest(SEL); if(el?.closest("#brain.intro, #brain.mini .overlay")) el=null;
+    if(window.mapLock && target.closest("#brain") && !el){ tx=window.mapLock.x; ty=window.mapLock.y; tw=20; th=20; style="lock"; }
+    else if(el){
+      const r=el.getBoundingClientRect();
+      if(r.width<480 && r.height<140){ tx=r.left+r.width/2; ty=r.top+r.height/2; tw=r.width+12; th=r.height+10; }
+      else { tw=36; th=36; }
+      style="btn";
+    }
+    // Returning from native mode must start at the new pointer, not animate from an old location.
+    if(!drawn){ px=tx; py=ty; cw=tw; ch=th; }
+    const k=Math.min(1,dt*(style==="btn"?18:style==="lock"?22:30));
+    px+=(tx-px)*k; py+=(ty-py)*k; cw+=(tw-cw)*Math.min(1,dt*16); ch+=(th-ch)*Math.min(1,dt*16);
+    cur.style.width=cw.toFixed(1)+"px"; cur.style.height=ch.toFixed(1)+"px";
+    cur.style.transform=`translate(${(px-cw/2).toFixed(1)}px,${(py-ch/2).toFixed(1)}px) scale(${down ? .82 : 1})`;
+    cur.className="xcur on"+(style?" "+style:"")+(down?" down":"");
+    if(!drawn){ drawn=true; root.classList.add("cursor-custom"); }
+    window.curPos={x:px,y:py,inside:true};
+    settled=Math.abs(tx-px)<.05 && Math.abs(ty-py)<.05 && Math.abs(tw-cw)<.05 && Math.abs(th-ch)<.05; locked=style==="lock";
+  }
+  const curLoop=makeLoop(loop, now=>drawn && (!settled || now<busyUntil || (locked && isMapMode())));
+  function wake(){
+    if(!canDraw()){ useNative(); curLoop.stop(); return; }
+    busyUntil=performance.now()+700; curLoop.wake();
+  }
+  function point(e){
+    if(e.pointerType!=="mouse"){ forget(); return; }
+    tracked=true; x=e.clientX; y=e.clientY;
+    target=e.target instanceof Element ? e.target : null;
+    wake();
+  }
+  function retarget(){ if(tracked){ target=document.elementFromPoint(x,y); wake(); } }
+  document.addEventListener("pointermove",point,{passive:true});
+  document.addEventListener("pointerover",e=>{ if(tracked) point(e); },{passive:true});
+  document.addEventListener("pointerdown",e=>{
+    point(e); if(e.button!==0 || !canDraw()) return;
+    down=true; const r=document.createElement("div"); r.className="xcur-ring";
+    r.style.left=x+"px"; r.style.top=y+"px"; document.body.appendChild(r); rings.add(r);
+    setTimeout(()=>{ r.remove(); rings.delete(r); },500);
+  },{passive:true});
+  document.addEventListener("pointerup",e=>{ down=false; point(e); },{passive:true});
+  for(const name of ["wheel","keydown","keyup","click"]) document.addEventListener(name,retarget,{passive:true});
+  document.addEventListener("scroll",retarget,{passive:true,capture:true});
+  window.addEventListener("resize",retarget);
+  root.addEventListener("pointerleave",forget,{passive:true});
+  document.addEventListener("pointercancel",forget,{passive:true});
+  window.addEventListener("blur",forget);
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) forget(); });
+  // In the native top layer the browser cursor must take over, even without any pointer movement.
+  if(dialog) new MutationObserver(forget).observe(dialog,{attributes:true,attributeFilter:["open"]});
 })();
 function isMapMode(){ return mode==="map"; }
 

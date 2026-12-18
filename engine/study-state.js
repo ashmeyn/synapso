@@ -24,7 +24,7 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
   const last = {marks:read('marks').values, drafts:read('drafts').values};
   const state = {marks:clean('marks',last.marks), drafts:clean('drafts',last.drafts)};
   const touched = new Set();
-  let initializing=true, replaceMarksAtBoot=false;
+  let initializing=true;
   const entryId = (kind,key) => kind + ':' + key;
   function apply(kind,key,value) { if (value==null) delete state[kind][key]; else state[kind][key]=value; }
   function checkLegacy(kind) {
@@ -38,8 +38,17 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
     last[kind]=next;
     return true;
   }
-  function currentRow(kind,key) {
-    return {id:entryId(kind,key), kind, key, value:state[kind][key]??null, legacy:last[kind][key]??null};
+  function currentRow(kind,key,value=state[kind][key]??null) {
+    return {id:entryId(kind,key), kind, key, value, legacy:last[kind][key]??null};
+  }
+  function persistLegacy(kind, readable, values=state[kind]) {
+    // Don't overwrite malformed or unreadable older data during recovery.
+    if (!readable) return false;
+    try {
+      writeLegacy(kinds[kind],{...values});
+      last[kind]=clean(kind,values);
+      return true;
+    } catch (_) { return false; }
   }
   function connect() {
     return new Promise(resolve => {
@@ -67,65 +76,106 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
       tx.oncomplete=()=>resolve(db);
       tx.onabort=()=>reject(tx.error || Error('Study recovery aborted'));
       request.onsuccess=()=> {
-        const readable={marks:checkLegacy('marks'),drafts:checkLegacy('drafts')};
-        const observed={marks:new Set(keysOf(state.marks)),drafts:new Set(keysOf(state.drafts))};
-        for (const row of request.result) {
-          if (!row || typeof row!=='object' || !Object.hasOwn(kinds,row.kind) || !validKey(row.key) || row.id!==entryId(row.kind,row.key) ||
-            !(row.value===null || validValue(row.kind,row.value)) || touched.has(row.id)) continue;
-          const {kind,key}=row;
-          // If localStorage changed after the recorded write, it is the newer edit. A deletion stays deleted.
-          if (!(kind==='marks' && replaceMarksAtBoot) &&
-            (!readable[kind] || (last[kind][key]??null)===row.legacy)) apply(kind,key,row.value);
-          observed[kind].add(key);
-        }
-        // Copy old values on the first visit without deleting or rewriting any localStorage key.
-        for (const kind of keysOf(kinds)) for (const key of observed[kind]) {
-          if (!touched.has(entryId(kind,key))) store.put(currentRow(kind,key));
-        }
+        try {
+          const readable={marks:checkLegacy('marks'),drafts:checkLegacy('drafts')};
+          const observed={marks:new Set(keysOf(state.marks)),drafts:new Set(keysOf(state.drafts))};
+          for (const row of request.result) {
+            if (!row || typeof row!=='object' || !Object.hasOwn(kinds,row.kind) || !validKey(row.key) || row.id!==entryId(row.kind,row.key) ||
+                !(row.value===null || validValue(row.kind,row.value)) || touched.has(row.id)) continue;
+            const {kind,key}=row;
+            // Keep the recovery copy if a readable (possibly stale) localStorage hasn't changed.
+            if (!readable[kind] || (last[kind][key]??null)===row.legacy) apply(kind,key,row.value);
+            observed[kind].add(key);
+          }
+          // Copy legacy values on first visit, without rewriting localStorage.
+          for (const kind of keysOf(kinds)) for (const key of observed[kind]) {
+            if (!touched.has(entryId(kind,key))) store.put(currentRow(kind,key));
+          }
+        } catch (_) { tx.abort(); }
       };
     });
   }
   const ready=connect().then(db=>Promise.resolve(rehydrate(db)).catch(()=>{ if (db) db.close(); return null; })).then(db=>{
     initializing=false; touched.clear(); return db;
   });
-  function mirror(rows, localWorked, kind) {
-    if (!rows.length) return;
-    ready.then(db => {
-      if (!db) return false;
-      return new Promise((resolve,reject)=>{
-        const tx=db.transaction('fields','readwrite'), objectStore=tx.objectStore('fields');
+  async function putRows(rows, strict=false) {
+    const db=await ready;
+    if (!db || !rows.length) return false;
+    return new Promise(resolve=>{
+      let tx;
+      try {
+        try { tx=strict ? db.transaction('fields','readwrite',{durability:'strict'}) : db.transaction('fields','readwrite'); }
+        catch (error) {
+          if (!strict || error.name!=='TypeError') throw error;
+          tx=db.transaction('fields','readwrite');
+        }
         tx.oncomplete=()=>resolve(true);
-        tx.onabort=()=>reject(tx.error || Error('Study save aborted'));
+        tx.onabort=()=>resolve(false);
+        const objectStore=tx.objectStore('fields');
         for (const row of rows) objectStore.put(row);
-      });
-    }).catch(()=>false).then(saved=>{ if (!saved && !localWorked) reportLoss(kinds[kind]); });
+      } catch (_) {
+        // A synchronous error on the second put does not automatically undo the first one.
+        if (tx) try { tx.abort(); } catch (_) {}
+        resolve(false);
+      }
+    });
+  }
+  async function persistFinalAttempt(draftKey,value,markKey) {
+    if (!validKey(draftKey) || !validValue('drafts',value) || !validKey(markKey)) return {saved:false,draftSaved:false};
+    await ready;
+    checkLegacy('marks');
+    checkLegacy('drafts');
+    apply('drafts',draftKey,value);
+    const stamp=state.marks[markKey]||Date.now();
+    const rows=[currentRow('drafts',draftKey,value),currentRow('marks',markKey,stamp)];
+    const paired=await putRows(rows,true);
+    const readDrafts=checkLegacy('drafts'), readMarks=checkLegacy('marks');
+    const sameDraft=state.drafts[draftKey]===value;
+    if (paired) {
+      // The exact pair is committed. Mirror into the older storage if it is still writable.
+      if (sameDraft) persistLegacy('drafts',readDrafts);
+      apply('marks',markKey,state.marks[markKey]||stamp);
+      // Do not write a legacy mark on its own if the draft isn't there.
+      if (last.drafts[draftKey]===value) persistLegacy('marks',readMarks);
+      return {saved:true,draftSaved:true};
+    }
+    // localStorage has no transaction across keys. Confirm the draft first; never leave
+    // a new legacy mark pointing to a draft we couldn't write to the same storage.
+    const draftInLegacy=sameDraft && readDrafts && (last.drafts[draftKey]===value || persistLegacy('drafts',true));
+    const markInLegacy=draftInLegacy && persistLegacy('marks',readMarks,{...state.marks,[markKey]:stamp});
+    if (markInLegacy) {
+      apply('marks',markKey,stamp);
+      return {saved:true,draftSaved:true};
+    }
+    // A standalone draft can still be useful even if the whole attempt could not be saved.
+    const draftSaved=draftInLegacy || (sameDraft && await putRows([currentRow('drafts',draftKey,value)],true));
+    reportLoss(draftSaved?kinds.marks:kinds.drafts);
+    return {saved:false,draftSaved};
   }
   return {
     ready:ready.then(()=>undefined),
     get(kind) { checkLegacy(kind); return {...state[kind]}; },
     set(kind,key,value) {
-      if (!Object.hasOwn(kinds,kind) || !validKey(key) || !(value===null || validValue(kind,value))) return;
+      if (!Object.hasOwn(kinds,kind) || !validKey(key) || !(value===null || validValue(kind,value))) return Promise.resolve(false);
       if (initializing) touched.add(entryId(kind,key));
       const hadLocal=checkLegacy(kind);
       apply(kind,key,value);
-      let localWorked=false;
-      // Do not replace malformed/unreadable legacy data to prepare the recovery copy.
-      if (hadLocal) try {
-        writeLegacy(kinds[kind],{...state[kind]});
-        last[kind]=clean(kind,state[kind]);
-        localWorked=true;
-      } catch (_) {}
-      mirror([currentRow(kind,key)],localWorked,kind);
+      const localWorked=persistLegacy(kind,hadLocal);
+      const recovery=putRows([currentRow(kind,key)]).then(saved=>{
+        if (!saved && !localWorked) reportLoss(kinds[kind]);
+        return saved || localWorked;
+      });
+      return localWorked ? Promise.resolve(true) : recovery;
     },
-    replaceMarksFromLegacy() {
-      const readBack=read('marks');
-      if (!readBack.ok) return;
-      if (initializing) replaceMarksAtBoot=true;
-      const all=new Set([...keysOf(state.marks),...keysOf(readBack.values)]);
-      state.marks=readBack.values;
-      last.marks=clean('marks',state.marks);
+    persistFinalAttempt,
+    reloadMarksFromLegacy() {
+      const before=last.marks;
+      if (!checkLegacy('marks')) return;
+      // An import/undo affects only keys whose legacy values actually changed. It must
+      // not discard a newer mark already recovered from IndexedDB for an unrelated key.
+      const all=[...new Set([...keysOf(before),...keysOf(last.marks)])].filter(key=>before[key]!==last.marks[key]);
       if (initializing) for (const key of all) touched.add(entryId('marks',key));
-      mirror([...all].map(key=>currentRow('marks',key)),true,'marks');
+      putRows(all.map(key=>currentRow('marks',key)));
     }
   };
 }
