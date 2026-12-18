@@ -115,7 +115,11 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
         for (const row of rows) objectStore.put(row);
       } catch (_) {
         // A synchronous error on the second put does not automatically undo the first one.
-        if (tx) try { tx.abort(); } catch (_) {}
+        if (tx) try {
+          tx.abort();
+          // abort() requests rollback; the transaction's abort event confirms it.
+          return;
+        } catch (_) {}
         resolve(false);
       }
     });

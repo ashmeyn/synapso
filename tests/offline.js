@@ -319,6 +319,7 @@ async function run() {
     await network(true);
 
     const available=await newContext(IPHONE);
+    await available.route(/fonts\.g(oogleapis|static)\.com/,r=>r.abort());
     await available.addInitScript(preferLegacy);
     await available.addInitScript(()=>{
       Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('fixture','SecurityError')}});
@@ -479,7 +480,17 @@ async function finaleFaults(s,{newContext,url}) {
           const put=IDBObjectStore.prototype.put, id=dbFault==='mark'?'marks:'+markKey:'drafts:'+draftKey;
           IDBObjectStore.prototype.put=function(row,...args) {
             if (row.id===id && (dbFault==='mark' || row.value===value)) {
-              this.transaction.addEventListener('abort',()=>{window.testSaveAborted=true;},{once:true});
+              const tx=this.transaction;
+              if (dbFault==='mark') {
+                // Real rollback, but hold the adapter's abort notification until the test checks pending.
+                const onAbort=tx.onabort;
+                tx.onabort=event=>{
+                  window.releaseFixtureAbort=()=>{
+                    window.testSaveAborted=true;
+                    onAbort.call(tx,event);
+                  };
+                };
+              } else tx.addEventListener('abort',()=>{window.testSaveAborted=true;},{once:true});
               throw new DOMException('synthetic partial save','QuotaExceededError');
             }
             return put.call(this,row,...args);
@@ -488,6 +499,12 @@ async function finaleFaults(s,{newContext,url}) {
       }
       await page.fill(finalDraft,newDraft);
       await submitFinal(page);
+      if (dbFault==='mark') {
+        await page.waitForFunction(()=>typeof window.releaseFixtureAbort==='function');
+        await s.check(label+': final status waits for abort confirmation',
+          (await page.textContent(finalStatus)).startsWith('Сохраняем'));
+        await page.evaluate(()=>window.releaseFixtureAbort());
+      }
       const notice=localOnly?'Попытка сохранена':expectDraft?'Черновик сохранён, но отметку':'Не удалось сохранить черновик';
       await waitFinal(page,notice);
       await s.check(label+': truthful status, draft remains editable, key is distinct',
