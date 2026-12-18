@@ -8,18 +8,24 @@ on:
     paths:
       - 'content/steps/**'
       - 'content/start_v2.json'
+      - 'content/lessons/uilife.md'
+      - 'content/lessons/feature.md'
       - 'content/bank/**'
       - 'engine/check.js'
       - 'scripts/swift_check.js'
+      - 'scripts/verify_theory_bridges.js'
       - 'scripts/check_rubrics.js'
       - '.github/workflows/swift.yml'
   pull_request:
     paths:
       - 'content/steps/**'
       - 'content/start_v2.json'
+      - 'content/lessons/uilife.md'
+      - 'content/lessons/feature.md'
       - 'content/bank/**'
       - 'engine/check.js'
       - 'scripts/swift_check.js'
+      - 'scripts/verify_theory_bridges.js'
       - 'scripts/check_rubrics.js'
       - '.github/workflows/swift.yml'
   workflow_dispatch:
@@ -37,6 +43,9 @@ jobs:
 
       - name: Compile keys and variants, run «предскажи вывод»
         run: node scripts/swift_check.js --report swift-report.json
+
+      - name: Compile the Swift theory bridge examples
+        run: node scripts/verify_theory_bridges.js --ios
 
       - name: Upload the report
         if: always()

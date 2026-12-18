@@ -10,6 +10,7 @@ const SUITES = { learn: './learn', precheck: './precheck', offline: './offline',
 (async () => {
   SUITES.fundamentals = './fundamentals';
   SUITES.cursor = './cursor';
+  SUITES.theoryBridges = './theory-bridges';
   const pick = process.argv.slice(2).filter(a => SUITES[a]);
   const names = pick.length ? pick : Object.keys(SUITES);
   fs.rmSync(OUT, { recursive: true, force: true });
