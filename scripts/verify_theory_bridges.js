@@ -7,6 +7,8 @@ const {execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..');
 const mac=process.argv.includes('--ios');
 const swift=process.env.SWIFTC || (mac ? command('xcrun',['--find','swiftc']).trim() : 'swiftc');
+// Calling Xcode's swiftc directly does not set the host SDK as the xcrun shim does.
+const hostSDK=mac ? ['-sdk',command('xcrun',['--sdk','macosx','--show-sdk-path']).trim()] : [];
 function command(bin,args){
   try {return execFileSync(bin,args,{encoding:'utf8',timeout:45000});}
   catch(error){
@@ -26,7 +28,7 @@ function example(lesson,heading,select=()=>true){
 function run(dir,name,source){
   const file=path.join(dir,name+'.swift'), target=path.join(dir,name);
   fs.writeFileSync(file,source+'\n');
-  command(swift,['-swift-version','5',file,'-o',target]);
+  command(swift,[...hostSDK,'-swift-version','5',file,'-o',target]);
   return command(target,[]).trim().split('\n');
 }
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synapso-theory-bridges-'));
