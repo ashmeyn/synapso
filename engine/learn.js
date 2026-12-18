@@ -279,11 +279,162 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     if (el('learnChooseEdition')) el('learnChooseEdition').onclick = chooseEdition;
     el('learnBank').onclick = () => { panel.close(); openBank(); };
   }
+  const preKey = task => 'pre.optional.' + task.id;
+  const followupKey = task => preKey(task)+'.transfer.'+task.optionalFollowup.id;
+  function hasPilotDraft(task) {
+    if (!task.optionalFollowup) return false;
+    const base=preKey(task), variant=followupKey(task);
+    return [base, base+'.why', variant, variant+'.why', variant+'.rule'].some(key=>draftOf(key).trim());
+  }
+  const joinPreAnswer = (value, why) => value + (why.trim() ? '\n\n' + why : '');
+  const feedback = (v, why, msgs=[]) => ({v, why, msgs, qs:[]});
+
+  // The three pilot screens compare explicitly separated data, not a guess about prose.
+  function pilotVerdict(task, answer) {
+    if (!task.optionalFollowup) return null;
+    const ch = task.check;
+    if (SynCheck.kindOf(ch) === 'code') {
+      const exact = SynCheck.verdict(answer, task);
+      return exact?.v === 'ok' ? exact : feedback('unsure', 'pilot-code',
+        ['Код не запускался. Совпадение с проверенным вариантом не подтверждено; это не отметка об ошибке.']);
+    }
+    const key = preKey(task), value = draftOf(key), why = draftOf(key + '.why');
+    const separated = value !== '' && joinPreAnswer(value, why) === answer;
+    const raw = separated ? value : answer;
+    const check = SynCheck.checkOutputOnly(raw, ch);
+    if (check?.v === 'ok') return feedback('ok', 'outs');
+    const known = (ch.wrong || []).find(w => SynCheck.checkOutputOnly(raw, {outs:[w.out]})?.v === 'ok');
+    if (known) return feedback('no', 'wrong', [known.msg]);
+    if (separated && check?.v === 'line') return feedback('no', 'line',
+      ['Строка '+check.line+' отличается от точного вывода. Пояснение не проверено.']);
+    if (separated && check?.v === 'count') return feedback('no', 'count',
+      ['Число строк в отдельном поле вывода не совпало. Пояснение не проверено.']);
+    return feedback('unsure', 'pilot-output',
+      ['Не удалось точно сопоставить строки. Для точной сверки введи вывод и пояснение в отдельных полях; свой черновик можно оставить как есть.']);
+  }
+
+  function precheck(task, mode, currentAnswer, onAssist, onUse) {
+    const output = mode === 'predict', key = preKey(task);
+    const primary = output ? 'Вывод программы' : 'Твоё исправление';
+    display('ПРОВЕРКА ДО КЛЮЧА · OPTIONAL', task.title,
+      `<details><summary>Посмотреть условие</summary><p>${esc(task.prompt)}</p>${task.code ? '<pre>'+esc(task.code)+'</pre>' : ''}</details>
+       <p>${output ? 'Введи строки вывода по порядку, без нумерации. Если программа печатает пустую строку, оставь её пустой.' :
+        'Вставь код. Сравню его с проверенными вариантами: отступы могут отличаться. Код не запускается, ключ остаётся закрытым.'}</p>
+       <form id="learnPreForm" class="learn-pilot-form">
+         <label for="learnPreAnswer">${primary}</label><textarea id="learnPreAnswer" rows="4" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+         ${output ? '<label for="learnPreWhy">Почему так? (для твоей сверки)</label><textarea id="learnPreWhy" rows="3" maxlength="1000" spellcheck="false"></textarea>' : ''}
+         <div class="learn-actions"><button type="submit" class="learn-primary">Проверить попытку</button>
+         ${action('learnPreCopy', currentAnswer.trim() ? 'Заменить черновик этими полями' : 'Перенести в черновик')}</div>
+       </form>
+       <p id="learnPreResult" class="learn-pilot-status" role="status"></p>
+       <p>${output ? 'Пояснение сайт не оценивает. ' : ''}Проверка даёт обратную связь, не ставит зачёт и не считается попыткой без помощи.</p>
+       <div class="learn-actions">${action('learnPreVariant','Попробовать другие данные →')}${action('learnPreBack','Вернуться без замены')}</div>`);
+    const value = el('learnPreAnswer'), why = el('learnPreWhy'), note = el('learnPreResult'), variant = el('learnPreVariant');
+    const canCopy = () => el('learnPreCopy').disabled = !value.value.trim() && !(why && why.value.trim());
+    const edit = () => { note.textContent = ''; canCopy(); };
+    bindFundamentalsDraft(value, key, output ? '' : currentAnswer.slice(0,1000), edit);
+    if (why) bindFundamentalsDraft(why, key + '.why', '', edit);
+    canCopy();
+    variant.hidden = !draftOf(key + '.checked');
+    variant.onclick = () => optionalFollowup(task, () => precheck(task,mode,currentAnswer,onAssist,onUse));
+    el('learnPreBack').onclick = () => panel.close();
+    el('learnPreCopy').onclick = () => {
+      onUse(joinPreAnswer(value.value, why?.value || ''));
+      panel.close();
+    };
+    el('learnPreForm').onsubmit = e => {
+      e.preventDefault();
+      if (!value.value.trim()) { note.textContent = 'Сначала введи свой ответ.'; return; }
+      // Even successful feedback changes the conditions of a first unaided bank attempt.
+      onAssist();
+      saveDraft(key + '.checked','1');
+      variant.hidden = false;
+      if (output) {
+        const res = SynCheck.checkOutputOnly(value.value, task.check);
+        if (!res) note.textContent = 'Для этой задачи такой проверки пока нет.';
+        else if (res.v === 'ok') note.textContent = 'Вывод совпал. Пояснение не проверено; ключ остаётся закрытым.';
+        else if (res.v === 'count') note.textContent = 'Не совпало число строк. Запиши по одной строке на каждый print, включая пустые строки.';
+        else note.textContent = 'Проверь строку ' + res.line + ': проследи, какое значение дошло до этого print.';
+      } else {
+        const res = pilotVerdict(task,value.value);
+        note.textContent = res?.v === 'ok'
+          ? 'Совпало с проверенным вариантом. Код не запускался; ключ остаётся закрытым.'
+          : 'Не могу подтвердить этот вариант. Код не запускался; другое правильное решение возможно. Проверь свой код на посылке с прогнозом и без него.';
+      }
+    };
+  }
+
+  function optionalFollowup(task, back) {
+    const row = task.optionalFollowup, key = followupKey(task);
+    display('НОВЫЕ ДАННЫЕ · OPTIONAL',row.title,
+      `<p>Предскажи вывод этого примера, не запуская его. Запиши строки по порядку; пустая строка остаётся пустой.</p>
+       <pre>${esc(row.code)}</pre>
+       <form id="learnVariantForm" class="learn-pilot-form">
+         <label for="learnVariantAnswer">Прогноз на новых данных</label>
+         <textarea id="learnVariantAnswer" rows="4" maxlength="1000" spellcheck="false" aria-describedby="learnVariantResult"></textarea>
+         <label for="learnVariantWhy">Как ты рассуждал? (необязательно)</label>
+         <textarea id="learnVariantWhy" rows="3" maxlength="1000" spellcheck="false"></textarea>
+         <div class="learn-actions"><button type="submit" class="learn-primary">Проверить прогноз</button></div>
+       </form>
+       <p id="learnVariantResult" class="learn-pilot-status" role="status"></p>
+       <section id="learnVariantRule" hidden aria-labelledby="learnVariantRuleTitle">
+         <h3 id="learnVariantRuleTitle">Отдельно проверь правило</h3>
+         <p id="learnVariantRuleQuestion">${esc(row.rule.question)}</p>
+         <div class="learn-rule-picks" role="group" aria-labelledby="learnVariantRuleQuestion">
+           ${row.rule.choices.map((choice,i)=>`<button type="button" data-choice="${i}" aria-pressed="false">${esc(choice)}</button>`).join('')}
+         </div>
+         <div class="learn-actions">${action('learnRuleCheck','Проверить правило')}</div>
+         <p id="learnRuleResult" class="learn-pilot-status" role="status"></p>
+       </section>
+       <p>Проверяются один новый прогноз и один вопрос о правиле. Пояснение остаётся твоей заметкой; зачёт курса не меняется.</p>
+       <div class="learn-actions">${action('learnVariantBack','← К первой попытке')}${action('learnVariantSkip','Не сейчас')}</div>`);
+    const value=el('learnVariantAnswer'), note=el('learnVariantResult'), rule=el('learnVariantRule'), ruleNote=el('learnRuleResult');
+    const rubric={outs:[row.output]};
+    function updateRuleVisibility() {
+      rule.hidden=!(draftOf(key+'.matched') && SynCheck.checkOutputOnly(value.value,rubric)?.v==='ok');
+      if (rule.hidden) ruleNote.textContent='';
+    }
+    bindFundamentalsDraft(value,key,'',()=>{note.textContent='';updateRuleVisibility();});
+    bindFundamentalsDraft(el('learnVariantWhy'),key+'.why');
+    el('learnVariantBack').onclick=back;
+    el('learnVariantSkip').onclick=()=>panel.close();
+    updateRuleVisibility();
+    const choices=[...rule.querySelectorAll('[data-choice]')], checkRule=el('learnRuleCheck');
+    let choice=draftOf(key+'.rule');
+    function showChoice() {
+      checkRule.disabled=!choices.some(button=>button.dataset.choice===choice);
+      choices.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.choice===choice)));
+    }
+    showChoice();
+    choices.forEach(button=>{button.onclick=()=>{
+      choice=button.dataset.choice;
+      saveDraft(key+'.rule',choice);
+      showChoice();
+      ruleNote.textContent='';
+    };});
+    checkRule.onclick=()=>{
+      if (!choice || rule.hidden) return;
+      ruleNote.textContent=Number(choice)===row.rule.correct ? 'Правило в этом случае совпало. '+row.rule.why :
+        'Ответ о правиле не совпал. Вернись к значениям в коде и попробуй снова.';
+    };
+    el('learnVariantForm').onsubmit=e=>{
+      e.preventDefault();
+      const result=SynCheck.checkOutputOnly(value.value,rubric);
+      if (result?.v==='empty' || !value.value.trim()) {note.textContent='Сначала запиши свой прогноз.';return;}
+      if (!result) {note.textContent='Не удалось сравнить этот прогноз.';return;}
+      saveDraft(key+'.matched',result.v==='ok'?'1':'');
+      // The rule question itself can disclose a line of output, so leave a wrong forecast retry unprompted.
+      updateRuleVisibility();
+      note.textContent=result.v==='ok' ? 'Прогноз на новых данных совпал. Пояснение не проверено.' :
+        result.v==='count' ? 'Не совпало число строк. Запиши результат каждого print; пустые строки тоже считаются.' :
+        'Проверь строку '+result.line+'. Можно исправить прогноз и сравнить ещё раз.';
+    };
+  }
   document.addEventListener('click', e => {
     if (e.target.closest('[data-learn="start"]')) continueRoute();
   });
   const fresh = (id, stats) => !(stats.ok || stats.no || stats.last || marks()['seen.'+id]);
-  return {start, refresh, project, route, fresh, record, marks,
+  return {start, refresh, project, route, fresh, record, marks, precheck, pilotVerdict, hasPilotDraft,
     hint(topic, task, bank, step) {
       if (strictOn()) return;
       if (bank) record('seen.'+task.id);

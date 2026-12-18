@@ -164,10 +164,19 @@ async function run() {
         await page.inputValue('#ans')===partial && (await page.textContent('#learnStatus')).includes('с разбором'));
       await page.reload();
       await page.waitForSelector('#main.is-topic');
-      // The desktop renders the restored title through the typewriter; topic visibility alone is not readiness.
-      await page.waitForFunction(()=>document.querySelector('#pane-practice .step-title')?.textContent.includes('Срок доставки посылки'));
-      await s.check(tag+': routed Optional draft survives reload', (await taskTitle()).includes('Срок доставки посылки') &&
-        await page.inputValue('#ans')===partial);
+      // Do not sample the temporarily mounted editor while the restored topic is still fading in.
+      await page.waitForFunction(()=>{
+        const pane=document.getElementById('pane-practice'), topic=document.getElementById('topic');
+        return !pane.hidden && Number(getComputedStyle(topic).opacity)>=0.99 &&
+          pane.querySelector('.step-title')?.textContent.includes('Срок доставки посылки');
+      });
+      const restored=await page.evaluate(()=>({
+        title:document.querySelector('#pane-practice .step-title').textContent,
+        answer:document.getElementById('ans').value,
+        stored:JSON.parse(localStorage.getItem('pm.bankAns.opt-b2')||'null')
+      }));
+      await s.check(tag+': routed Optional draft survives reload', restored.title.includes('Срок доставки посылки') &&
+        restored.answer===partial && restored.stored===partial,restored);
       await grade(data.bank.find(x=>x.id==='opt-b2').check.accept[0]);
       await s.check(tag+': assisted Optional does not count as a first solo attempt', !(await progress())['solo.opt']);
       await click('#winClose');

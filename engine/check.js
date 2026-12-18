@@ -261,12 +261,30 @@
     const ops = editOps(mine, K); return ops ? { ops, n: K.length, mine: mine.length } : null;
   }
 
+  /* A conservative pilot for single-function tasks with verified complete body variants.
+     Ignore only line endings and indentation. The broad matcher may remove meaningful return
+     tokens or fold spaces inside a literal. Do not feed it into a positive strict verdict. */
+  function strictCodeMatch(answer, task, accept) {
+    const format = text => text.replace(/\r\n/g, "\n").split("\n")
+      .map(line => line.replace(/^[ \t]+|[ \t]+$/g, "")).join("\n").replace(/^\n+|\n+$/g, "");
+    const actual = format(answer);
+    if (!actual) return false;
+    const reference = keyCode(task.key).replace(/\r\n/g, "\n");
+    if (actual === format(reference)) return true;
+    const fn = /^(func [^\n{]*\{)\n([\s\S]+)\n[ \t]*\}$/.exec(reference.trim());
+    if (!fn) return false;
+    const bodies = [fn[2], ...(accept || []).filter(body => typeof body === "string" && body.trim())];
+    return bodies.some(body => actual === format(body) || actual === format(fn[1] + "\n" + body + "\n}"));
+  }
+
   /* ---------- P2: exact/accept → not → must → verdict ---------- */
   function checkCode(ans, task, check, opt) {
     opt = opt || {}; check = check || {};
     const code = codePart(ans), S = normalize(tokenize(code), true, true);
     if (!S.length) return { v: "no", why: "empty", msgs: ["В ответе нет кода."] };
-    if (exactMatch(ans, task, opt.noAccept ? [] : check.accept, opt.tk)) return commentAnswer(task)
+    const variants = opt.noAccept ? [] : check.accept;
+    const sameCode = check.strictCode === true ? strictCodeMatch(ans, task, variants) : exactMatch(ans, task, variants, opt.tk);
+    if (sameCode) return commentAnswer(task)
       ? { v: "unsure", why: "comments", msgs: ["Код совпал с ключом. Подписи в комментариях сверь сам."] } : { v: "ok", why: "exact", msgs: [] };
     const skel = new Set(lineSigs(task.code || "").map(l => l.sig));
     const own = []; lineSigs(code, true, src => normalize(tokenize(src), true, true)).forEach(l => { if (!skel.has(str(normalize(l.ts)))) l.ts.forEach(t => own.push(t)); });
@@ -275,7 +293,7 @@
     if (bad.length) return { v: "no", why: "not", msgs: bad.map(r => r.msg) };
     const must = check.must || [], miss = must.filter(r => !anyPat(S, r.pat, lits));
     if (miss.length) return { v: opt.missUnsure ? "unsure" : "no", why: "miss", msgs: miss.map(r => r.miss), found: must.length - miss.length, of: must.length };
-    if (must.length >= 2 && check.complete && !opt.neverRubricOk) return { v: "ok", why: "rubric", msgs: [] };
+    if (must.length >= 2 && check.complete && check.strictCode !== true && !opt.neverRubricOk) return { v: "ok", why: "rubric", msgs: [] };
     return { v: "unsure", why: must.length ? "signs" : "norubric", msgs: [] };
   }
 
@@ -338,6 +356,21 @@
     return { v: "no", why: "line", msgs };
   }
 
+  /* The pre-key form has a separate stdout field. Preserve internal blank lines and spaces;
+     allow CRLF and a single final line terminator. Do not treat prose as stdout or return the key. */
+  function checkOutputOnly(answer, check) {
+    if (!check || check.self || check.needAll || !Array.isArray(check.outs) || check.outs.length !== 1) return null;
+    const expected = check.outs[0];
+    if (!Array.isArray(expected) || !expected.length || expected.some(line => typeof line !== 'string')) return null;
+    const raw = typeof answer === 'string' ? answer.replace(/\r\n/g, '\n') : '';
+    if (!raw) return { v: 'empty' };
+    const lines = raw.split('\n');
+    if (lines.length === expected.length + 1 && lines[lines.length - 1] === '') lines.pop();
+    if (lines.length !== expected.length) return { v: 'count', count: expected.length };
+    const mismatch = lines.findIndex((line, i) => line !== expected[i]);
+    return mismatch < 0 ? { v: 'ok' } : { v: 'line', line: mismatch + 1 };
+  }
+
   /* ---------- the cascade: four verdicts ----------
      task = {code, key, check}. The kind comes from the shape of `check`: outs → predict, concepts → oral, otherwise code.
      ok     — equals the key or a verified variant (the only way to "ok" for code); the expected output, line by line
@@ -369,6 +402,6 @@
     return { v: "unsure", why: r.why, msgs: [], qs: [] };
   }
 
-  const api = { verdict, kindOf, acceptOf, commentAnswer, tokenize, normalize, toks, str, codePart, keyCode, keyDelta, exactMatch, hasPat, anyPat, balanced, nearKey, checkCode, checkPredict, lineSigs };
+  const api = { verdict, kindOf, acceptOf, commentAnswer, tokenize, normalize, toks, str, codePart, keyCode, keyDelta, exactMatch, hasPat, anyPat, balanced, nearKey, checkCode, checkPredict, checkOutputOnly, lineSigs };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SynCheck = api;
 })(typeof self !== "undefined" ? self : this);
