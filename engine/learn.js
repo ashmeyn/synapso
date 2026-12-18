@@ -1,6 +1,6 @@
 /* Guided study runs independently of the memory and review schedule.
    A guide only receives the assignment, never its solution. */
-function createStudy({data, store, esc, openFirst, openBank, openPractice, prerequisites, strictOn}) {
+function createStudy({data, state, esc, openFirst, openBank, openPractice, prerequisites, strictOn}) {
   const panel = document.createElement('dialog');
   panel.id = 'learn';
   panel.setAttribute('aria-labelledby', 'learnTitle');
@@ -13,28 +13,44 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   el('learnClose').onclick = () => panel.close();
   panel.addEventListener('keydown', e => e.stopPropagation());
   panel.addEventListener('click', e => { if (e.target === panel) panel.close(); });
-  const marks = () => store.get('pm.learn', {});
-  // A local draft is not a grade. Keep it out of export and Gist until the sync model is ready.
-  const drafts = () => store.get('pm.studyDraft', {});
-  const draftOf = key => {
-    const value = drafts()[key];
-    return typeof value === 'string' ? value.slice(0, 1000) : '';
-  };
-  function saveDraft(key, value) {
-    const next = {...drafts()};
-    if (value) next[key] = value.slice(0, 1000);
-    else delete next[key];
-    store.set('pm.studyDraft', next);
+  const marks = () => state.get('marks');
+  // A local draft is not a grade. Keep it out of export and Gist.
+  const draftOf = key => state.get('drafts')[key] || '';
+  const saveDraft = (key,value) => state.set('drafts',key,value ? value.slice(0,1000) : null);
+  function bindDraft(input, key, initial='', afterEdit=()=>{}) {
+    const read = () => draftOf(key) || initial;
+    input.value = read();
+    let edited = false;
+    state.ready.then(()=>{
+      if (edited || !input.isConnected) return;
+      const recovered = read();
+      if (input.value!==recovered) {
+        input.value=recovered;
+        afterEdit();
+      }
+    });
+    input.addEventListener('input',()=>{
+      edited=true;
+      saveDraft(key,input.value);
+      afterEdit();
+    });
   }
+  let hydrated=false;
+  state.ready.then(()=>{ hydrated=true; refresh(); });
   const introState = (m = marks()) => ({
     count: data.start.filter((_, i) => m['intro.' + i]).length,
     next: data.start.findIndex((_, i) => !m['intro.' + i] && !m['skip.intro.' + i])
   });
   function record(key) {
-    const m = marks();
-    if (m[key]) return;
-    store.set('pm.learn', {...m, [key]: Date.now()});
+    const previous=marks()[key];
+    const saved=state.set('marks',key,previous||Date.now());
+    if (!previous) refresh();
+    return saved;
+  }
+  async function saveFinalAttempt(draftKey,value,markKey) {
+    const result=await state.persistFinalAttempt(draftKey,value,markKey);
     refresh();
+    return result;
   }
   function display(tag, title, html) {
     el('learnTag').textContent = tag;
@@ -45,20 +61,11 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   }
   const action = (id, label, primary = false) =>
     `<button type="button" id="${id}" class="${primary ? 'learn-primary' : ''}">${esc(label)}</button>`;
-  function bindFundamentalsDraft(input, key, initial='', afterEdit=()=>{}) {
-    // The local recovery work may supply a binding that hydrates from IndexedDB.
-    if (typeof bindDraft === 'function') return bindDraft(input,key,initial,afterEdit);
-    input.value = draftOf(key) || initial;
-    input.addEventListener('input', () => {
-      saveDraft(key,input.value);
-      afterEdit();
-    });
-  }
   const edition = () => draftOf('intro.v2.edition');
   const hasLegacy = (m=marks()) => data.start.some((_,i) => m['intro.'+i] || m['skip.intro.'+i] || draftOf('intro.'+i));
   const prefersLegacy = (m=marks()) => edition()==='legacy' || (edition()!=='new' && hasLegacy(m) && !v2.touched(m));
   const openOptional = () => route(openFirst());
-  const v2 = createFundamentals({definition:data.startV2,panel,display,el,action,esc,marks,draftOf,bindDraft:bindFundamentalsDraft,record,
+  const v2 = createFundamentals({definition:data.startV2,panel,display,el,action,esc,marks,draftOf,bindDraft,record,saveFinalAttempt,
     onEdit:refresh,openOptional,hasLegacy,openEditions:chooseEdition});
   function chooseEdition() {
     const old = introState(), kept = data.start.filter((_,i)=>Boolean(draftOf('intro.'+i))).length;
@@ -89,14 +96,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       <p role="status" id="learnFeedback"></p>
       ${action('learnExplain', 'Показать разбор примера')}`;
     const input = el('learnInput');
-    if (draftKey) {
-      input.value = draftOf(draftKey);
-      input.addEventListener('input', () => {
-        const updatedEntry = draftKey === 'intro.0' && Boolean(draftOf(draftKey)) !== Boolean(input.value);
-        saveDraft(draftKey, input.value);
-        if (updatedEntry) refresh();
-      });
-    }
+    if (draftKey) bindDraft(input,draftKey,'',draftKey==='intro.0' ? refresh : undefined);
     const explanation = () => {
       el('learnFeedback').textContent = item.answer + ' — ' + item.why;
       el('learnExplain').hidden = true;
@@ -231,6 +231,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       <p>Проверь в Playground или Xcode. Затем повтори на других данных без образца.</p></details>`;
   }
   function route(t) {
+    if (!hydrated) { state.ready.then(()=>route(t)); return; }
     const g = data.guides[t.id], m = marks();
     const optional = t.id === 'opt';
     const legacy = prefersLegacy(m), intro = legacy ? introState(m) : v2.state(m);
@@ -314,6 +315,7 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   }
 
   function precheck(task, mode, currentAnswer, onAssist, onUse) {
+    if (!hydrated) { state.ready.then(()=>precheck(task,mode,currentAnswer,onAssist,onUse)); return; }
     const output = mode === 'predict', key = preKey(task);
     const primary = output ? 'Вывод программы' : 'Твоё исправление';
     display('ПРОВЕРКА ДО КЛЮЧА · OPTIONAL', task.title,
@@ -332,8 +334,8 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     const value = el('learnPreAnswer'), why = el('learnPreWhy'), note = el('learnPreResult'), variant = el('learnPreVariant');
     const canCopy = () => el('learnPreCopy').disabled = !value.value.trim() && !(why && why.value.trim());
     const edit = () => { note.textContent = ''; canCopy(); };
-    bindFundamentalsDraft(value, key, output ? '' : currentAnswer.slice(0,1000), edit);
-    if (why) bindFundamentalsDraft(why, key + '.why', '', edit);
+    bindDraft(value, key, output ? '' : currentAnswer.slice(0,1000), edit);
+    if (why) bindDraft(why, key + '.why', '', edit);
     canCopy();
     variant.hidden = !draftOf(key + '.checked');
     variant.onclick = () => optionalFollowup(task, () => precheck(task,mode,currentAnswer,onAssist,onUse));
@@ -394,8 +396,8 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       rule.hidden=!(draftOf(key+'.matched') && SynCheck.checkOutputOnly(value.value,rubric)?.v==='ok');
       if (rule.hidden) ruleNote.textContent='';
     }
-    bindFundamentalsDraft(value,key,'',()=>{note.textContent='';updateRuleVisibility();});
-    bindFundamentalsDraft(el('learnVariantWhy'),key+'.why');
+    bindDraft(value,key,'',()=>{note.textContent='';updateRuleVisibility();});
+    bindDraft(el('learnVariantWhy'),key+'.why');
     el('learnVariantBack').onclick=back;
     el('learnVariantSkip').onclick=()=>panel.close();
     updateRuleVisibility();
@@ -431,10 +433,14 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     };
   }
   document.addEventListener('click', e => {
-    if (e.target.closest('[data-learn="start"]')) continueRoute();
+    if (e.target.closest('[data-learn="start"]')) {
+      if (hydrated) continueRoute();
+      else state.ready.then(continueRoute);
+    }
   });
   const fresh = (id, stats) => !(stats.ok || stats.no || stats.last || marks()['seen.'+id]);
   return {start, refresh, project, route, fresh, record, marks, precheck, pilotVerdict, hasPilotDraft,
+    reloadMarks:state.reloadMarksFromLegacy,
     hint(topic, task, bank, step) {
       if (strictOn()) return;
       if (bank) record('seen.'+task.id);

@@ -1,0 +1,5 @@
+.offline-info{max-width:36ch;margin:.4rem 0 .65rem;color:#c0c6d1;font:400 .72rem/1.35 ui-monospace,monospace}
+.offline-info[data-offline-state="ready"]{color:#a8ddba}
+.offline-info button{display:inline-block;margin:.3rem 0 0 .4rem;padding:.28rem .56rem;color:inherit;background:transparent;
+  border:1px solid currentColor;border-radius:.25rem;font:inherit;cursor:pointer}
+.offline-info button[hidden]{display:none}

@@ -19,7 +19,7 @@ Data shape (what the engine reads from __DATA__):
   tasks, cases, ref = base/*.json
   bank         = base/bank.json + content/bank/*.bank.json in file-name order (zz-live goes last on purpose); check? as in steps
 """
-import glob, html, json, os, re, shutil, sys
+import glob, hashlib, html, json, os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P = lambda *a: os.path.join(ROOT, *a)
@@ -306,10 +306,30 @@ def main():
     # artifact.html: raw page for the claude.ai lab artifact (the host adds <!doctype>/<html>/<body> itself)
     # index.html: full document for GitHub Pages (without <!doctype> the browser falls back to quirks mode)
     open(P('dist', 'artifact.html'), 'w').write(out)
-    open(P('dist', 'index.html'), 'w').write('<!doctype html>\n<html lang="ru">\n<head>\n' + out.replace('<title>', ICON_TAGS + '<title>', 1).replace('<div', '</head>\n<body>\n<div', 1) + '\n</body>\n</html>\n')
-    # Pages only: home-screen icon, favicon and manifest next to index.html (the lab artifact has the host's own icon)
+    # Pages only: status + service worker, neither included in the lab artifact nor started on file://.
+    offline_style = open(P('engine','offline.css'), encoding='utf-8').read()
+    offline_script = open(P('engine','offline.js'), encoding='utf-8').read()
+    page_template = ('<!doctype html>\n<html lang="ru">\n<head>\n' +
+                     out.replace('<title>', ICON_TAGS + '<style>' + offline_style + '</style>\n<title>', 1)
+                        .replace('<div', '</head>\n<body>\n<div', 1) +
+                     '\n<script>\n' + offline_script + '</script>\n</body>\n</html>\n')
     for f in ICON_FILES: shutil.copyfile(P('engine', 'icons', f), P('dist', f))
-    with open(P('dist', 'manifest.webmanifest'), 'w') as fh: json.dump(MANIFEST, fh, ensure_ascii=False, indent=1)
+    with open(P('dist', 'manifest.webmanifest'), 'w', encoding='utf-8') as fh:
+        json.dump(MANIFEST, fh, ensure_ascii=False, indent=1)
+    worker = open(P('engine','sw.js'), encoding='utf-8').read()
+    hashes = {}
+    for filename in ['manifest.webmanifest', *ICON_FILES]:
+        with open(P('dist', filename), 'rb') as f:
+            hashes[filename] = hashlib.sha256(f.read()).hexdigest()
+    # Hash the template before substituting the shared version; hash final bytes for integrity checks.
+    version = hashlib.sha256((page_template + worker + json.dumps(hashes, sort_keys=True)).encode('utf-8')).hexdigest()[:20]
+    assert page_template.count('__SYN_CACHE_VERSION__') == 1
+    page = page_template.replace('__SYN_CACHE_VERSION__', version).encode('utf-8')
+    with open(P('dist','index.html'), 'wb') as f:
+        f.write(page)
+    hashes = {'index.html': hashlib.sha256(page).hexdigest(), **hashes}
+    with open(P('dist','sw.js'), 'w', encoding='utf-8') as f:
+        f.write(worker.replace('__SYN_CACHE_VERSION__', version).replace('__SYN_ASSET_HASHES__', json.dumps(hashes)))
     n_lessons = sum(1 for c in d['content'].values() if 'lesson' in c)
     print(f'built dist/index.html · {len(d["content"])} topics · {n_lessons} lessons · {len(d["bank"])} bank tasks · {len(out)//1024} KB')
     if '--check' in sys.argv:

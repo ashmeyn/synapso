@@ -1,23 +1,9 @@
 /* The second edition has stable lesson IDs. Its checks and local notes never read v1 keys. */
-function createFundamentals({definition, panel, display, el, action, esc, marks, draftOf, bindDraft, record,
+function createFundamentals({definition, panel, display, el, action, esc, marks, draftOf, bindDraft, record, saveFinalAttempt,
   onEdit, openOptional, hasLegacy, openEditions}) {
   const {lessons, finale: ending, optionalBridge: bridge} = definition;
   const key = (item, part) => `intro.v2.${item.id}.${part}`;
   const finalKey = part => key(ending, part);
-  const windowMarks = Object.create(null);
-  const present = (saved=marks()) => ({...windowMarks,...saved});
-  function stored(field,id,value) {
-    try { return JSON.parse(localStorage.getItem(field)||'{}')[id] === value; }
-    catch (_) { return false; }
-  }
-  function stamp(id) {
-    record(id);
-    const recorded = marks()[id];
-    if (recorded) return stored('pm.learn',id,recorded);
-    windowMarks[id] = Date.now();
-    onEdit();
-    return false;
-  }
   const prose = value => esc(value).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   const paragraphs = texts => texts.map(text => `<p>${prose(text)}</p>`).join('');
   const pre = text => `<pre tabindex="0">${esc(text)}</pre>`;
@@ -30,7 +16,6 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     if (button) button.onclick = openEditions;
   }
   function state(m = marks()) {
-    m = present(m);
     const count = lessons.filter(item => m[key(item, 'matched')]).length;
     const next = lessons.findIndex(item => !m[key(item, 'matched')] && !m[key(item, 'skipped')]);
     const attempted = Boolean(m[finalKey('attempt')]);
@@ -38,7 +23,6 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     return {count, next, attempted, skipped};
   }
   function touched(m = marks()) {
-    m = present(m);
     return lessons.some(item => m[key(item,'attempt')] || m[key(item,'matched')] || m[key(item,'skipped')] ||
       ['draft','why','transfer'].some(part => draftOf(key(item,part)))) ||
       m[finalKey('attempt')] || m[finalKey('skipped')] || ['draft','forecast'].some(part => draftOf(finalKey(part)));
@@ -48,9 +32,9 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     const actual = value.replace(/\r\n?/g, '\n'), expected = lines.join('\n');
     return actual === expected || actual === expected + '\n';
   }
-  function readAttemptKey(button, answerBox, attemptId, html) {
+  function readAttemptKey(button, answerBox, canRead, html) {
     button.onclick = () => {
-      if (!present()[attemptId]) return;
+      if (!canRead()) return;
       if (answerBox.hidden) {
         answerBox.innerHTML = html();
         answerBox.hidden = false;
@@ -79,7 +63,7 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     });
   }
   function step(index, fromFinal = false) {
-    const item = lessons[index], m = present();
+    const item = lessons[index], m = marks();
     const attempt = key(item,'attempt'), matched = key(item,'matched'), skipped = key(item,'skipped');
     const wasMatched = Boolean(m[matched]);
     const nav = lessons.map((row,i) => {
@@ -116,12 +100,12 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
        </div>${editionButton()}`);
     const feedback = el('learnV2Feedback'), form = el('learnV2Form'), more = el('learnV2Next');
     const answer = connectDraft('learnV2Output',key(item,'draft'), {updateEntry:index===0, edited() {
-      feedback.textContent = present()[matched] ? 'Ранее вывод совпал. Этот вариант ещё не сравнивался.' : '';
+      feedback.textContent = marks()[matched] ? 'Ранее вывод совпал. Этот вариант ещё не сравнивался.' : '';
     }});
     connectDraft('learnV2Why',key(item,'why'));
     connectDraft('learnV2Transfer',key(item,'transfer'));
     const keyButton = el('learnV2Key');
-    readAttemptKey(keyButton,el('learnV2Answer'),attempt,()=>pre(item.practice.output.join('\n'))+paragraphs([item.practice.why]));
+    readAttemptKey(keyButton,el('learnV2Answer'),()=>marks()[attempt],()=>pre(item.practice.output.join('\n'))+paragraphs([item.practice.why]));
     submitKeyboard(form,answer);
     more.disabled = !wasMatched;
     const onward = () => {
@@ -131,7 +115,7 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     };
     more.onclick = onward;
     const skip = el('learnV2Skip');
-    if (skip) skip.onclick = () => { stamp(skipped); onward(); };
+    if (skip) skip.onclick = () => { record(skipped); onward(); };
     if (index) el('learnV2Prev').onclick = () => step(index-1,fromFinal);
     if (fromFinal) el('learnV2BackFinal').onclick = finale;
     panel.querySelectorAll('[data-v2-step]').forEach(button => button.onclick = () => step(Number(button.dataset.v2Step),fromFinal));
@@ -139,15 +123,21 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     form.onsubmit = e => {
       e.preventDefault();
       if (!answer.value.trim()) { feedback.textContent='Сначала запиши свой прогноз.'; return; }
-      stamp(attempt);
+      record(attempt);
       keyButton.hidden = false;
       if (!sameOutput(answer.value,item.practice.output)) {
         feedback.textContent = 'Этот вывод не совпал. Проследи команды по порядку, затем попробуй ещё раз или сверься с ключом.';
         return;
       }
-      const saved = stamp(matched);
-      feedback.textContent = 'Вывод совпал. Объяснение и перенос сайт не проверял.' +
-        (saved ? '' : ' Устройство не подтвердило сохранение отметки.');
+      const saved = record(matched);
+      const checkedText='Вывод совпал. Объяснение и перенос сайт не проверял.';
+      const submitted=answer.value;
+      feedback.textContent=checkedText;
+      saved.then(confirmed=>{
+        if (!confirmed && form.isConnected && answer.value===submitted && feedback.textContent===checkedText) {
+          feedback.textContent+=' Устройство не подтвердило сохранение отметки.';
+        }
+      });
       more.disabled = false;
       if (skip) skip.hidden = true;
       const dot = panel.querySelector(`[data-v2-step="${index}"]`);
@@ -157,7 +147,7 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
     };
   }
   function finale() {
-    const m=present(), attempt = finalKey('attempt');
+    const m=marks(), attempt = finalKey('attempt');
     const map = ending.links.map(row=>{
       const index=lessons.findIndex(lesson=>lesson.id===row.lesson);
       return `<li><button type="button" data-v2-review="${index}">Урок ${index+1} · ${esc(row.label)}</button></li>`;
@@ -183,23 +173,36 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
        </div>${editionButton()}`);
     const form=el('learnV2FinalForm'), status=el('learnV2FinalStatus'), keyButton=el('learnV2FinalKey');
     const go=el('learnV2Optional'), draft=connectDraft('learnV2FinalDraft',finalKey('draft'));
-    connectDraft('learnV2FinalForecast',finalKey('forecast'));
+    const submit=form.querySelector('button[type=submit]');
+    let saving=false, attemptedHere=false;
+    const forecast=connectDraft('learnV2FinalForecast',finalKey('forecast'));
     submitKeyboard(form,draft);
-    readAttemptKey(keyButton,el('learnV2FinalAnswer'),attempt,()=>`<h3>Один рабочий вариант</h3>${pre(ending.code)}
+    readAttemptKey(keyButton,el('learnV2FinalAnswer'),()=>attemptedHere || marks()[attempt],()=>`<h3>Один рабочий вариант</h3>${pre(ending.code)}
       ${ending.cases.map(item=>`<h3>${esc(item.label)}</h3>${pre(item.output.join('\n'))}`).join('')}
       <p>Другой код может дать тот же результат. Сверь три входа и объясни, когда работает цикл и когда появляется запасное имя.</p>`);
-    form.onsubmit = e => {
+    form.onsubmit = async e => {
       e.preventDefault();
+      if (saving) return;
       if (!draft.value.trim()) { status.textContent='Сначала запиши своё решение. Можно вернуться позже.'; return; }
-      const saved=stamp(attempt) && stored('pm.studyDraft',finalKey('draft'),draft.value);
-      status.textContent=saved ? 'Попытка сохранена на этом устройстве. Код не запускался и не оценивался.' :
-        'Не удалось подтвердить сохранение. Скопируй черновик, прежде чем закрыть окно. Код не запускался.';
-      keyButton.hidden=false;
-      go.textContent='К разминке Optional →';
+      saving=true; submit.disabled=go.disabled=draft.readOnly=forecast.readOnly=true;
+      status.textContent='Сохраняем черновик и отметку о попытке…';
+      let result={saved:false,draftSaved:false};
+      try { result=await saveFinalAttempt(finalKey('draft'),draft.value,attempt); } catch (_) {}
+      if (!form.isConnected) return;
+      saving=false; submit.disabled=go.disabled=draft.readOnly=forecast.readOnly=false;
+      attemptedHere=true; keyButton.hidden=false;
+      if (result.saved) {
+        status.textContent='Попытка сохранена на этом устройстве. Код не запускался и не оценивался.';
+        go.textContent='К разминке Optional →';
+      } else {
+        status.textContent=result.draftSaved ?
+          'Черновик сохранён, но отметку о попытке сохранить не удалось. Можно повторить. Код не запускался.' :
+          'Не удалось сохранить черновик и отметку. Скопируй своё решение перед закрытием. Код не запускался.';
+      }
     };
     panel.querySelectorAll('[data-v2-review]').forEach(b=>b.onclick=()=>step(Number(b.dataset.v2Review),true));
     el('learnV2FinalBack').onclick=()=>step(lessons.length-1,true);
-    go.onclick=()=>{ if (!present()[attempt]) stamp(finalKey('skipped')); openOptional(); };
+    go.onclick=()=>{ if (!marks()[attempt]) record(finalKey('skipped')); openOptional(); };
     bindEditionButton();
   }
   function open() {

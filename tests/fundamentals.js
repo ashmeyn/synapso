@@ -125,6 +125,7 @@ async function run() {
         await page.reload(); await open();
         await check(tag,'Continue resumes incomplete finale with its own code',await title()===final.title && await l('#learnV2FinalDraft').inputValue()===draft);
         await submit('#learnV2FinalForm');
+        await page.waitForFunction(()=>document.querySelector('#learnV2FinalStatus').textContent.startsWith('Попытка сохранена'));
         await check(tag,'saving the finale records an attempt only',!!(await progress())[mark(final,'attempt')] &&
           !(await progress())[mark(final,'matched')] && /не запускался и не оценивался/.test(await l('#learnV2FinalStatus').textContent()));
         await l('#learnV2FinalKey').click();
@@ -193,8 +194,9 @@ async function run() {
       });
       await p.fill('#learnV2FinalDraft','let attempt = 7');
       await p.click('#learnV2FinalForm button[type=submit]');
+      await p.waitForFunction(()=>document.querySelector('#learnV2FinalStatus').textContent.includes('Не удалось сохранить'));
       await check('storage failure','keeps the visible attempt, offers a key and does not claim a save',
-        /Не удалось подтвердить/.test(await p.textContent('#learnV2FinalStatus')) && await p.isVisible('#learnV2FinalKey') &&
+        /Скопируй своё решение/.test(await p.textContent('#learnV2FinalStatus')) && await p.isVisible('#learnV2FinalKey') &&
         await p.inputValue('#learnV2FinalDraft')==='let attempt = 7' && !(await read(p,'pm.learn'))[mark(course.finale,'attempt')]);
 
     } finally { await skipProfile.ctx.close(); }
