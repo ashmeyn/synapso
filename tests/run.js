@@ -8,6 +8,8 @@ const { OUT } = require('./lib');
 const SUITES = { learn: './learn', precheck: './precheck', lint: './lint', check: './check', rubric: './rubric', swift: './swift', autocheck: './autocheck', merge: './merge', robust: './robust', resume: './resume', editor: './editor', fonts: './fonts', perf: './perf', next: './next', recall: './recall', practice: './practice', phone: './phone', desktop: './desktop', honest: './honest', episode: './episode', answers: './answers', roots: './roots', fog: './fog', back: './back', smoke: './smoke' };
 
 (async () => {
+  SUITES.fundamentals = './fundamentals';
+  SUITES.cursor = './cursor';
   const pick = process.argv.slice(2).filter(a => SUITES[a]);
   const names = pick.length ? pick : Object.keys(SUITES);
   fs.rmSync(OUT, { recursive: true, force: true });

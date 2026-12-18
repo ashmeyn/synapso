@@ -19,7 +19,13 @@ async function run() {
       const click = sel => page.click(sel);
       const progress = () => page.evaluate(() => JSON.parse(localStorage.getItem('pm.learn') || '{}'));
       const openStart = () => click((phone ? '#plist' : '#intro')+' [data-learn="start"]');
+      // This suite exercises the retained v1 path and the existing Optional checks.
+      // A genuine old draft exposes the edition chooser; fresh v2 is tested separately.
+      await page.evaluate(() => localStorage.setItem('pm.studyDraft',JSON.stringify({'intro.0':'старый черновик'})));
+      await page.reload();
       await openStart();
+      await click('#learnChooseOld');
+      await s.check(tag+': archived first print keeps its old draft', (await page.inputValue('#learnInput'))==='старый черновик');
       await s.check(tag+': one entry starts at the first print',
         (await page.textContent('#learnTitle'))===data.start[0].title);
       await page.fill('#learnInput','xyz');
@@ -158,6 +164,8 @@ async function run() {
         await page.inputValue('#ans')===partial && (await page.textContent('#learnStatus')).includes('с разбором'));
       await page.reload();
       await page.waitForSelector('#main.is-topic');
+      // The desktop renders the restored title through the typewriter; topic visibility alone is not readiness.
+      await page.waitForFunction(()=>document.querySelector('#pane-practice .step-title')?.textContent.includes('Срок доставки посылки'));
       await s.check(tag+': routed Optional draft survives reload', (await taskTitle()).includes('Срок доставки посылки') &&
         await page.inputValue('#ans')===partial);
       await grade(data.bank.find(x=>x.id==='opt-b2').check.accept[0]);

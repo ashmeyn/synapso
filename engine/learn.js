@@ -4,8 +4,8 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   const panel = document.createElement('dialog');
   panel.id = 'learn';
   panel.setAttribute('aria-labelledby', 'learnTitle');
-  panel.innerHTML = `<div class="learn-head"><span id="learnTag"></span>
-    <button id="learnClose" type="button" aria-label="Закрыть">×</button></div>
+  panel.innerHTML = `<header class="win-h learn-head"><b id="learnTag"></b>
+    <span class="win-ctl"><button id="learnClose" type="button" aria-label="Закрыть">×</button></span></header>
     <div id="learnBody"></div>`;
   document.body.appendChild(panel);
   const el = id => panel.querySelector('#' + id);
@@ -45,6 +45,40 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   }
   const action = (id, label, primary = false) =>
     `<button type="button" id="${id}" class="${primary ? 'learn-primary' : ''}">${esc(label)}</button>`;
+  function bindFundamentalsDraft(input, key, initial='', afterEdit=()=>{}) {
+    // The local recovery work may supply a binding that hydrates from IndexedDB.
+    if (typeof bindDraft === 'function') return bindDraft(input,key,initial,afterEdit);
+    input.value = draftOf(key) || initial;
+    input.addEventListener('input', () => {
+      saveDraft(key,input.value);
+      afterEdit();
+    });
+  }
+  const edition = () => draftOf('intro.v2.edition');
+  const hasLegacy = (m=marks()) => data.start.some((_,i) => m['intro.'+i] || m['skip.intro.'+i] || draftOf('intro.'+i));
+  const prefersLegacy = (m=marks()) => edition()==='legacy' || (edition()!=='new' && hasLegacy(m) && !v2.touched(m));
+  const openOptional = () => route(openFirst());
+  const v2 = createFundamentals({definition:data.startV2,panel,display,el,action,esc,marks,draftOf,bindDraft:bindFundamentalsDraft,record,
+    onEdit:refresh,openOptional,hasLegacy,openEditions:chooseEdition});
+  function chooseEdition() {
+    const old = introState(), kept = data.start.filter((_,i)=>Boolean(draftOf('intro.'+i))).length;
+    display('ОСНОВЫ SWIFT · ВЫБОР РЕДАКЦИИ','Как продолжить основы?',
+      `<p>В прежней редакции: ${old.count}/${data.start.length} зачтено · черновиков: ${kept}.</p>
+       <p>В новой редакции другие задания, поэтому прежние отметки не становятся новыми зачётами. Твои прежние ответы остаются доступны.</p>
+       <div class="learn-actions">${action('learnChooseNew','Открыть новый учебник',true)}
+       ${action('learnChooseOld','Вернуться к прежней редакции')}${action('learnChooseOptional','К Optional без повторения основ')}</div>`);
+    el('learnChooseNew').onclick = () => selectEdition('new',v2.open);
+    el('learnChooseOld').onclick = () => selectEdition('legacy',()=>{
+      const saved = data.start.findIndex((_,i)=>Boolean(draftOf('intro.'+i)));
+      start(saved >= 0 ? saved : Math.max(0,introState().next));
+    });
+    el('learnChooseOptional').onclick = () => selectEdition('legacy',openOptional);
+  }
+  function selectEdition(name, onOpen) {
+    saveDraft('intro.v2.edition',name);
+    refresh();
+    onOpen();
+  }
   const norm = a => a.trim().replace(/[«»“”„]/g, '"').replace(/\r/g, '').replace(/−/g, '-').replace(/^(\d+),(\d+)$/, '$1.$2');
   function exercise(mount, item, onPass, draftKey) {
     const code = item.example.includes('\n');
@@ -83,10 +117,17 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       onPass();
     };
   }
+  const earlierOptional = (m=marks()) => !edition() && !hasLegacy(m) && !v2.touched(m) && (m['drill.opt'] || m['solo.opt']);
   function continueRoute() {
+    if (earlierOptional()) return openOptional();
+    if (edition()==='legacy') return continueLegacy();
+    if (edition()==='new' || v2.touched() || !hasLegacy()) return v2.open();
+    chooseEdition();
+  }
+  function continueLegacy() {
     const {next} = introState();
     if (next >= 0) return start(next);
-    route(openFirst());
+    openOptional();
   }
   function start(index) {
     const all = data.start, m = marks(), item = all[index];
@@ -96,17 +137,18 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       const state = cls === 'done' ? ', выполнено' : cls === 'skipped' ? ', пропущено' : '';
       return `<button type="button" data-i="${i}" title="${esc(x.title)}" aria-label="${i+1}. ${esc(x.title)}${state}" aria-current="${i === index ? 'step' : 'false'}" class="${cls}">${i+1}</button>`;
     }).join('');
-    display('SWIFT С НУЛЯ · ' + (index + 1) + ' / ' + all.length, item.title,
+    display('ПРЕЖНЯЯ РЕДАКЦИЯ · ' + (index + 1) + ' / ' + all.length, item.title,
       `<div class="learn-dots">${dotsHtml}</div>
       <p>${esc(item.text)}</p><div id="learnTry"></div>
       <p id="learnStepStatus" role="status">${done ? 'Выполнено' : m['skip.' + key] ? 'Ранее пропущено' : 'Пока без зачёта'}</p>
       <div class="learn-actions">${index ? action('learnPrev', '← Назад') : ''}
       ${!done ? action('learnSkip', 'Пропустить пока') : ''}
-      ${action('learnMore', last ? 'Дальше по маршруту →' : 'Дальше →', true)}</div>`);
+      ${action('learnMore', last ? 'Дальше по маршруту →' : 'Дальше →', true)}</div>${action('learnNewEdition','К новому учебнику')}`);
+    el('learnNewEdition').onclick = () => selectEdition('new',v2.open);
     const dots = panel.querySelectorAll('[data-i]'), more = el('learnMore'), skip = el('learnSkip');
     const onward = () => {
       if (!last) return start(index + 1);
-      continueRoute();
+      continueLegacy();
     };
     dots.forEach((b, i) => b.onclick = () => start(i));
     if (index) el('learnPrev').onclick = () => start(index - 1);
@@ -127,14 +169,14 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     }, key);
   }
   function refresh() {
-    const m = marks(), {count, next} = introState(m);
-    let label;
-    if (next >= 0) {
-      label = next === 0 && !count && !draftOf('intro.0') ? 'Начать с нуля · Swift' : 'Продолжить · Swift ' + (next + 1) + '/' + data.start.length;
-    } else {
-      label = m['solo.opt'] ? 'Маршрут Optional · результат' :
-        m['drill.opt'] ? 'Продолжить · новая задача Optional' : 'Продолжить · разминка Optional';
-    }
+    const m = marks(), {next} = introState(m);
+    let label = '';
+    if (!edition() && hasLegacy(m) && !v2.touched(m)) label = 'Продолжить · выбрать редакцию';
+    else if (edition()==='legacy') {
+      if (next >= 0) label = 'Продолжить · прежние основы ' + (next + 1) + '/' + data.start.length;
+    } else if (!earlierOptional(m)) label = v2.describe();
+    if (!label) label = m['solo.opt'] ? 'Маршрут Optional · результат' :
+      m['drill.opt'] ? 'Продолжить · новая задача Optional' : 'Продолжить · разминка Optional';
     document.querySelectorAll('[data-learn="start"]').forEach(b => { b.textContent = label; });
   }
   const modes = {
@@ -191,14 +233,17 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   function route(t) {
     const g = data.guides[t.id], m = marks();
     const optional = t.id === 'opt';
-    const intro = introState(m);
+    const legacy = prefersLegacy(m), intro = legacy ? introState(m) : v2.state(m);
+    const lessonCount = legacy ? data.start.length : data.startV2.lessons.length;
+    const label = legacy ? 'Прежние основы' : 'Новые основы · совпадения вывода';
+    const finalStatus = intro.attempted ? ' · Мини-финал: есть попытка' : intro.skipped ? ' · Мини-финал отложен' : '';
     const previous = prerequisites(t.id);
     const review = previous.length ? `<details><summary>Что пригодится из прошлых тем · ${previous.length}</summary>
       ${previous.map(p => `<p><b>${esc(p.title)}</b> · ${p.status === 'done' ? 'зачтено' : 'повтори'}<br>
       ${esc(data.guides[p.id].question)}<br>${esc(p.sub)}</p>`).join('')}</details>` : '';
     display('МАРШРУТ · ' + t.title, 'Проверь себя на примере',
-      `${optional ? `<p class="learn-path">Основы Swift: ${intro.count}/${data.start.length} · Разминка: <span id="learnWarmStatus">${m['drill.opt'] ? 'выполнена' : 'впереди'}</span> · Новая задача: ${m['solo.opt'] ? 'решена без подсказок (самооценка)' : 'впереди'}</p>` : ''}
-       ${review}<p>${esc(g.question)}</p><div id="learnTry"></div>
+      `${optional ? `<p class="learn-path">${label}: ${intro.count}/${lessonCount}${finalStatus} · Разминка: <span id="learnWarmStatus">${m['drill.opt'] ? 'выполнена' : 'впереди'}</span> · Новая задача: ${m['solo.opt'] ? 'решена без подсказок (самооценка)' : 'впереди'}</p>` : ''}
+       ${review}${optional ? v2.optionalIntro() : ''}<p>${esc(g.question)}</p><div id="learnTry"></div>
        ${optional ? `<div class="learn-actions">${action('learnTransfer', m['solo.opt'] ? 'К новой задаче →' : 'Попробовать новую задачу →', true)}</div>
        <p>Попробуй решить без подсказок. Если пока трудно, вернись к шагам практики. Разминка и разбор не заменяют самостоятельную попытку.</p>` : ''}
        <h3>Как пройти тему</h3>
@@ -211,7 +256,9 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
        <p>По памяти · ${t.legacy ? 'перенесено из старого курса' : t.status === 'done' ? 'зачтено' : 'в работе'}<br>
        Применил сам · ${m['solo.'+t.id] ? 'да' : 'пока нет'}</p>
        <p>Самооценка. Для отметки «Применил сам» реши новую задачу банка с первой попытки без подсказок, открой ключ для сверки и выбери «Вспомнил».</p>
-       ${project(t)}<div class="learn-actions">${action('learnBasics', intro.next >= 0 ? 'К основам Swift' : 'Повторить основы Swift')}${action('learnBank','К банку задач →')}</div>`);
+       ${project(t)}<div class="learn-actions">${action('learnBasics', intro.next >= 0 ? 'К основам Swift' : 'Повторить основы Swift')}
+       ${optional && !legacy ? action('learnReviewFinal','К мини-финалу основ') : ''}
+       ${hasLegacy(m) ? action('learnChooseEdition','Выбрать редакцию') : ''}${action('learnBank','К банку задач →')}</div>`);
     const transfer = el('learnTransfer');
     if (transfer) {
       transfer.disabled = !m['drill.opt'] && !m['solo.opt'];
@@ -224,9 +271,12 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
     el('learnRead').onclick = () => panel.close();
     el('learnPractice').onclick = () => { panel.close(); openPractice(); };
     el('learnBasics').onclick = () => {
+      if (!legacy) return v2.review();
       const m = marks(), firstMissing = data.start.findIndex((_, i) => !m['intro.' + i]);
       start(firstMissing < 0 ? 0 : firstMissing);
     };
+    if (el('learnReviewFinal')) el('learnReviewFinal').onclick = v2.finale;
+    if (el('learnChooseEdition')) el('learnChooseEdition').onclick = chooseEdition;
     el('learnBank').onclick = () => { panel.close(); openBank(); };
   }
   function precheck(task, mode, currentAnswer, onAssist, onUse) {

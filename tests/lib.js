@@ -69,7 +69,7 @@ async function openPage(browser, suite, ctxOpts, hash = '', opts = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e && e.message || e)));
   suite.page = page;
-  await page.goto(URL + hash);
+  await page.goto((opts.url || URL) + hash);
   return { ctx, page, errors };
 }
 
