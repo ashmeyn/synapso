@@ -29,6 +29,10 @@ const UI = /^\s*import\s+(SwiftUI|UIKit|MapKit|Combine|CoreData|WebKit)\b/m;
 function units(topics) {
   const out = [];
   const add = (topic, ref, s) => {
+    if (s.optionalFollowup) {
+      const row = s.optionalFollowup;
+      out.push({topic, ref, name: 'new input · '+row.id, src: row.code, outs: [row.output], run: true, exact: true});
+    }
     const ch = s.check; if (!ch) return; const kind = C.kindOf(ch), hint = ch.swift || {};
     if (hint.skip) { out.push({ topic, ref, name: 'skipped', skip: hint.skip }); return; }
     const wrap = src => (hint.prelude ? hint.prelude + '\n' : '') + (hint.before ? hint.before + '\n' : '') + src + (hint.after ? '\n' + hint.after : '');
@@ -36,6 +40,23 @@ function units(topics) {
     else if (kind === 'code') {
       out.push({ topic, ref, name: 'key', src: wrap(C.keyCode(s.key)) });
       (ch.accept || []).forEach((a, j) => { const v = G.variant({ code: s.code, key: s.key }, a); if (v != null) out.push({ topic, ref, name: 'accept[' + j + ']', src: wrap(v) }); });
+      if (ref === 'bank/opt-b2') {
+        // These are repository fixtures, never submitted learner code. Check zero as well as an absent forecast.
+        const invoke = '\nfor value in [3, 0, nil] as [Int?] {\n    print(deliveryText(for: Parcel(track: "TEST", daysLeft: value)))\n}';
+        const expected = ['Осталось 3 дн.', 'Осталось 0 дн.', 'Срок уточняется'];
+        const proto = 'func deliveryText(for parcel: Parcel) -> String {\n';
+        const body = text => proto+text+'\n}';
+        const runParcel = (name, code, output, allowWarnings=false) =>
+          out.push({topic, ref, name, src: wrap(code)+invoke, outs: [output], run: true, exact: true, allowWarnings});
+        runParcel('key on 3, 0, nil', C.keyCode(s.key), expected);
+        ch.accept.forEach((code, i) => runParcel('body variant '+(i+1)+' on 3, 0, nil', body(code), expected));
+        runParcel('unlisted switch also works', body('switch parcel.daysLeft { case .some(let n): return "Осталось \\(n) дн."; case .none: return "Срок уточняется" }'), expected);
+        runParcel('missing inner return gives the wrong result', body(ch.accept[0].replace('    return ', '    ')),
+          [expected[2], expected[2], expected[2]], true);
+        runParcel('extra space changes the literal', body(ch.accept[0].replace('Срок уточняется', 'Срок  уточняется')),
+          [expected[0], expected[1], 'Срок  уточняется']);
+      }
+
     }
   };
   for (const f of fs.readdirSync(path.join(ROOT, 'content', 'steps')).sort()) { const t = f.replace('.json', ''); if (!f.endsWith('.json') || (topics.length && !topics.includes(t))) continue;
@@ -84,7 +105,7 @@ const sameOut = (got, exp) => { const a = got.replace(/\r/g, '').replace(/\n+$/,
 async function check(u, tmp) {
   if (u.skip) return { state: 'skip', note: u.skip };
   const dir = fs.mkdtempSync(path.join(tmp, 'u-')), file = path.join(dir, 'main.swift'); fs.writeFileSync(file, u.src + '\n');
-  const base = ['-swift-version', '5', u.exact ? '-warnings-as-errors' : '-suppress-warnings'];
+  const base = ['-swift-version', '5', u.exact && !u.allowWarnings ? '-warnings-as-errors' : '-suppress-warnings'];
   if (u.ui) { const ios = iosArgs(); if (!ios) return { state: 'skip', note: 'UIKit/SwiftUI needs a macOS runner with Xcode' };
     const r = await sh(SWIFTC, base.concat(ios, ['-typecheck', file])); return r.code === 0 ? { state: 'ok', how: 'typecheck · iOS SDK' } : { state: 'fail', note: 'does not compile', log: r.err || r.out }; }
   if (!u.run) { const r = await sh(SWIFTC, base.concat(['-typecheck', file])); return r.code === 0 ? { state: 'ok', how: 'typecheck' } : { state: 'fail', note: 'does not compile', log: r.err || r.out }; }

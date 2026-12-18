@@ -10,6 +10,26 @@
   "code": "let inputs = [\"250\", \"\", \" 300\", \"0\"]\nfor text in inputs {\n    let ml = Int(text)\n    print(ml ?? -1, ml == 0)\n}",
   "key": "250 false\n-1 false\n-1 false\n0 true\n\nml имеет тип Int?: Int(_:) возвращает nil, если строка не число целиком. Пустая строка и « 300» с пробелом — не числа, поэтому ?? подставляет -1. Сравнение Int? с 0 разрешено: 0 оборачивается в Optional, и nil == 0 даёт false, а не краш. Для экрана: пробелы убирают до преобразования, а -1 нельзя показывать как объём.",
   "added": "2026-11-02",
+  "optionalFollowup": {
+    "id": "trailing-space",
+    "title": "Три новых ввода в трекере воды",
+    "code": "let inputs = [\"0\", \"7 \", \"12\"]\nfor text in inputs {\n    let ml = Int(text)\n    print(ml ?? -1, ml == 0)\n}",
+    "output": [
+      "0 true",
+      "-1 false",
+      "12 false"
+    ],
+    "rule": {
+      "question": "Что вернуло Int(\"7 \") до подстановки -1?",
+      "choices": [
+        "7: пробел отбросился.",
+        "0: пробел превратился в ноль.",
+        "nil: строка целиком не число."
+      ],
+      "correct": 2,
+      "why": "Int(_:) здесь не удаляет пробелы. Преобразование даёт nil, а -1 появляется только после ??."
+    }
+  },
   "check": {
    "for": "984f1290d2",
    "outs": [
@@ -68,6 +88,25 @@
   "code": "struct Parcel {\n    let track: String\n    let daysLeft: Int?\n}\nfunc deliveryText(for parcel: Parcel) -> String {\n    \"Осталось \\(parcel.daysLeft) дн.\"\n}\nprint(deliveryText(for: Parcel(track: \"RB12\", daysLeft: 3)))\nprint(deliveryText(for: Parcel(track: \"RB13\", daysLeft: nil)))",
   "key": "func deliveryText(for parcel: Parcel) -> String {\n    guard let days = parcel.daysLeft else { return \"Срок уточняется\" }\n    return \"Осталось \\(days) дн.\"\n}\n\nИнтерполяция Optional компилируется (только с предупреждением) и печатает «Осталось Optional(3) дн.» и «Осталось nil дн.». Значение разворачивают до вставки в текст: guard let отсекает nil, дальше days — обычный Int. Теперь вывод «Осталось 3 дн.» и «Срок уточняется». ?? 0 здесь не подходит: «Осталось 0 дн.» соврал бы о сроке.",
   "added": "2026-11-02",
+  "optionalFollowup": {
+    "id": "zero-and-unknown",
+    "title": "Ноль и неизвестный срок",
+    "code": "let today: Int? = 0\nlet unknown: Int? = nil\nprint(\"Дни: \\(today ?? -1)\")\nprint(\"Дни: \\(unknown ?? -1)\")",
+    "output": [
+      "Дни: 0",
+      "Дни: -1"
+    ],
+    "rule": {
+      "question": "Если заменить оба запасных -1 на 0, можно будет отличить доставку сегодня от неизвестного срока по выводу?",
+      "choices": [
+        "Нет. В обоих случаях получится «Дни: 0».",
+        "Да. nil останется словом nil в строке.",
+        "Да. Настоящий ноль отобразится как Optional(0)."
+      ],
+      "correct": 0,
+      "why": "Реальный ноль уже есть. Запасной ноль появляется вместо nil и превращает два разных состояния в одинаковый текст."
+    }
+  },
   "check": {
    "for": "f994ce3013",
    "strictCode": true,

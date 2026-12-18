@@ -1593,12 +1593,13 @@ function ackSub(res, kind){
 function ackMount(task, answer){
   if(!ackOn() || !task || !task.check || typeof SynCheck==="undefined") return null;
   const box=$("keyBox"), okB=$("okBtn"), partB=$("partBtn"), noB=$("noBtn"); if(!box || !okB || !partB || !noB) return null;
-  let res=null; try{ res=SynCheck.verdict(answer, task); }catch(e){ res=null; }
+  let res=null; try{ res=study.pilotVerdict(task, answer) || SynCheck.verdict(answer, task); }catch(e){ res=null; }
   if(!res || !ACK_NAME[res.v]) return null;
   const kind=SynCheck.kindOf(task.check), qs=res.qs||[], st={res, kind, q:qs.map(()=>""), disp:false};
   st.open=()=>res.v!=="check" || st.q.every(a=>a);
   st.blocked=()=>res.v==="no" ? !st.disp : res.v==="check" ? st.q.some((a,i)=>a===qs[i].bad) : false;
-  const title=res.v==="ok" && kind==="predict" ? "Вывод совпал" : ACK_NAME[res.v];
+  const title=res.v!=="ok" ? ACK_NAME[res.v] : kind==="predict" ? "Вывод совпал" :
+    task.optionalFollowup && kind==="code" ? "Совпало с проверенным вариантом" : ACK_NAME.ok;
   const html=`<div class="ack ack-${res.v}" id="ack" role="status" data-v="${res.v}" data-why="${esc(res.why||"")}">
     <div class="ack-h"><b>${title}</b><span>${esc(ackSub(res, kind))}</span></div>
     ${(res.msgs||[]).length ? `<ul class="ack-m">${res.msgs.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>` : ""}
@@ -1700,8 +1701,8 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const limit = s.check && s.check.outs ? Math.max(1, Math.min(GATE_CHARS,
     ...s.check.outs.map(lines=>lines.join("").replace(/\s/g,"").length))) : GATE_CHARS;
   const bst = inBank ? bankStat(s.id) : null;
-  const precheckMode = t.id==="opt" && !blind && !redo && (!inBank || !bst.last) &&
-    ((s.id==="s1" || s.id==="opt-b1") && s.check?.outs ? "predict" : s.id==="opt-b2" && s.check ? "code" : "");
+  // Ordinary repeats may use the same local exercise. Blind recall and strict mode still hide assistance.
+  const precheckMode = t.id==="opt" && !blind && s.optionalFollowup && (s.check?.outs ? "predict" : "code");
   pane.innerHTML = `<div class="ladder">${ladder}</div>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
@@ -1931,7 +1932,9 @@ function optionalTransfer(){
   const bank=bankFor("opt");
   const order=["opt-b2","opt-b1","opt-b3"].map(id=>bank.findIndex(s=>s.id===id)).filter(i=>i>=0);
   // Do not discard an unfinished draft merely because the learner opened a hint.
-  const draft=order.find(i=>!bankStat(bank[i].id).last && store.get("pm.bankAns."+bank[i].id, "").trim());
+  const unfinished=i=>!bankStat(bank[i].id).last;
+  const draft=order.find(i=>unfinished(i) && store.get("pm.bankAns."+bank[i].id, "").trim())
+    ?? order.find(i=>unfinished(i) && study.hasPilotDraft(bank[i]));
   if(draft!==undefined) return draft;
   return order.find(i=>study.fresh(bank[i].id,bankStat(bank[i].id))) ?? pickBank("opt", null, true);
 }

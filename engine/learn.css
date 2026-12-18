@@ -43,10 +43,12 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
   border-radius:7px;cursor:pointer;font:500 14px/1.4 var(--f-read);letter-spacing:0;
 }
 #learn input {min-width:0;width:120px;flex:1;cursor:text;font-size:16px;user-select:text}
-#learnPreForm label {display:block;margin:10px 0 4px}
-#learnPreForm textarea {width:100%;resize:vertical;font:16px/1.5 var(--f-code,monospace);user-select:text;cursor:text}
-#learnPreForm textarea:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
-#learnPreResult:empty {display:none}
+#learn .learn-pilot-form label {display:block;margin:10px 0 4px}
+#learn .learn-pilot-form textarea {width:100%;resize:vertical;padding:10px;font:16px/1.5 var(--f-code,monospace);scroll-margin-top:68px}
+#learn .learn-pilot-status:empty {display:none}
+#learn .learn-rule-picks {display:grid;gap:8px}
+#learn .learn-rule-picks button {text-align:left;overflow-wrap:anywhere}
+#learn .learn-rule-picks button[aria-pressed="true"] {border-color:var(--cyan);color:var(--cyan)}
 #learn button.learn-primary {background:var(--cyan);color:var(--on-cyan);border-color:var(--cyan)}
 #learn button:focus-visible,#learn input:focus-visible,.learn-link:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
 #learn #learnClose {font-size:22px;padding:0;min-width:40px;min-height:40px}
