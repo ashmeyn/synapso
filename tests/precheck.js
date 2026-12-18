@@ -95,16 +95,16 @@ async function run() {
         await page.fill('#learnVariantAnswer',badOutput);
         await page.fill('#learnVariantWhy','Мой отдельный набросок о новых данных');
         await page.click('#learnVariantForm button[type=submit]');
-        await s.check(tag+': '+item.id+' wrong transfer gets a line to revisit, not the key',
-          /^Проверь строку/.test(await page.textContent('#learnVariantResult')) && await page.isVisible('#learnVariantRule') &&
+        await s.check(tag+': '+item.id+' wrong transfer gets a line to revisit, not a rule question disclosing the key',
+          /^Проверь строку/.test(await page.textContent('#learnVariantResult')) && !await page.isVisible('#learnVariantRule') &&
           await page.textContent('#learnRuleResult')==='' && !await page.isVisible('#okBtn'));
-        await page.locator('#learnVariantRule [data-choice]').nth((row.rule.correct+1)%3).click();
-        await page.click('#learnRuleCheck');
-        await s.check(tag+': '+item.id+' a wrong rule choice stays independent of the forecast',
-          /^Ответ о правиле не совпал/.test(await page.textContent('#learnRuleResult')) &&
-          /^Проверь строку/.test(await page.textContent('#learnVariantResult')));
         await page.fill('#learnVariantAnswer',row.output.join('\n'));
         await page.click('#learnVariantForm button[type=submit]');
+        await page.locator('#learnVariantRule [data-choice]').nth((row.rule.correct+1)%3).click();
+        await page.click('#learnRuleCheck');
+        await s.check(tag+': '+item.id+' a wrong rule choice stays independent of a matched forecast',
+          /^Ответ о правиле не совпал/.test(await page.textContent('#learnRuleResult')) &&
+          /^Прогноз на новых данных совпал/.test(await page.textContent('#learnVariantResult')));
         await page.locator('#learnVariantRule [data-choice]').nth(row.rule.correct).click();
         await page.click('#learnRuleCheck');
         await s.check(tag+': '+item.id+' retry confirms only this forecast and rule, never the note or progress',
@@ -118,6 +118,11 @@ async function run() {
           await page.inputValue('#learnVariantWhy')==='Мой отдельный набросок о новых данных' &&
           await page.locator('#learnVariantRule [data-choice]').nth(row.rule.correct).getAttribute('aria-pressed')==='true' &&
           await page.textContent('#learnVariantResult')==='' && JSON.stringify(await read('pm.learn'))===JSON.stringify(before));
+        await page.fill('#learnVariantAnswer',badOutput);
+        await s.check(tag+': '+item.id+' editing a validated forecast hides the rule until it matches again',
+          !await page.isVisible('#learnVariantRule') && await page.textContent('#learnVariantResult')==='');
+        await page.fill('#learnVariantAnswer',row.output.join('\n'));
+        await page.click('#learnVariantForm button[type=submit]');
         await page.click('#learnVariantBack');
       };
       await page.click('#learnPractice');

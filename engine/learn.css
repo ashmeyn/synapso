@@ -47,7 +47,7 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
 #learn .learn-pilot-form textarea {width:100%;resize:vertical;padding:10px;font:16px/1.5 var(--f-code,monospace);scroll-margin-top:68px}
 #learn .learn-pilot-status:empty {display:none}
 #learn .learn-rule-picks {display:grid;gap:8px}
-#learn .learn-rule-picks button {text-align:left;overflow-wrap:anywhere}
+#learn .learn-rule-picks button {text-align:left;overflow-wrap:anywhere;font:500 var(--t-read,var(--fs-read))/1.4 var(--f-read);letter-spacing:0}
 #learn .learn-rule-picks button[aria-pressed="true"] {border-color:var(--cyan);color:var(--cyan)}
 #learn button.learn-primary {background:var(--cyan);color:var(--on-cyan);border-color:var(--cyan)}
 #learn button:focus-visible,#learn input:focus-visible,.learn-link:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}

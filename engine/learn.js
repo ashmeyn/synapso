@@ -389,11 +389,16 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
        <p>Проверяются один новый прогноз и один вопрос о правиле. Пояснение остаётся твоей заметкой; зачёт курса не меняется.</p>
        <div class="learn-actions">${action('learnVariantBack','← К первой попытке')}${action('learnVariantSkip','Не сейчас')}</div>`);
     const value=el('learnVariantAnswer'), note=el('learnVariantResult'), rule=el('learnVariantRule'), ruleNote=el('learnRuleResult');
-    bindFundamentalsDraft(value,key,'',()=>{note.textContent='';});
+    const rubric={outs:[row.output]};
+    function updateRuleVisibility() {
+      rule.hidden=!(draftOf(key+'.matched') && SynCheck.checkOutputOnly(value.value,rubric)?.v==='ok');
+      if (rule.hidden) ruleNote.textContent='';
+    }
+    bindFundamentalsDraft(value,key,'',()=>{note.textContent='';updateRuleVisibility();});
     bindFundamentalsDraft(el('learnVariantWhy'),key+'.why');
     el('learnVariantBack').onclick=back;
     el('learnVariantSkip').onclick=()=>panel.close();
-    rule.hidden=!draftOf(key+'.attempted');
+    updateRuleVisibility();
     const choices=[...rule.querySelectorAll('[data-choice]')], checkRule=el('learnRuleCheck');
     let choice=draftOf(key+'.rule');
     function showChoice() {
@@ -408,17 +413,18 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
       ruleNote.textContent='';
     };});
     checkRule.onclick=()=>{
-      if (!choice) return;
+      if (!choice || rule.hidden) return;
       ruleNote.textContent=Number(choice)===row.rule.correct ? 'Правило в этом случае совпало. '+row.rule.why :
         'Ответ о правиле не совпал. Вернись к значениям в коде и попробуй снова.';
     };
     el('learnVariantForm').onsubmit=e=>{
       e.preventDefault();
-      const result=SynCheck.checkOutputOnly(value.value,{outs:[row.output]});
+      const result=SynCheck.checkOutputOnly(value.value,rubric);
       if (result?.v==='empty' || !value.value.trim()) {note.textContent='Сначала запиши свой прогноз.';return;}
       if (!result) {note.textContent='Не удалось сравнить этот прогноз.';return;}
-      saveDraft(key+'.attempted','1');
-      rule.hidden=false;
+      saveDraft(key+'.matched',result.v==='ok'?'1':'');
+      // The rule question itself can disclose a line of output, so leave a wrong forecast retry unprompted.
+      updateRuleVisibility();
       note.textContent=result.v==='ok' ? 'Прогноз на новых данных совпал. Пояснение не проверено.' :
         result.v==='count' ? 'Не совпало число строк. Запиши результат каждого print; пустые строки тоже считаются.' :
         'Проверь строку '+result.line+'. Можно исправить прогноз и сравнить ещё раз.';
