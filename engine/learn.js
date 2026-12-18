@@ -4,8 +4,8 @@ function createStudy({data, store, esc, openFirst, openBank, openPractice, prere
   const panel = document.createElement('dialog');
   panel.id = 'learn';
   panel.setAttribute('aria-labelledby', 'learnTitle');
-  panel.innerHTML = `<div class="learn-head"><span id="learnTag"></span>
-    <button id="learnClose" type="button" aria-label="Закрыть">×</button></div>
+  panel.innerHTML = `<header class="win-h learn-head"><b id="learnTag"></b>
+    <span class="win-ctl"><button id="learnClose" type="button" aria-label="Закрыть">×</button></span></header>
     <div id="learnBody"></div>`;
   document.body.appendChild(panel);
   const el = id => panel.querySelector('#' + id);

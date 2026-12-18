@@ -21,17 +21,19 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
 #learnHelp small:empty, #learnHelp:not(:has(button:not([hidden]),small:not(:empty))),
 #pane-practice.kbd #learnHelp, #learnHint[hidden], #learn [hidden] {display:none}
 #learn {
-  width:min(620px,94vw); max-width:none; max-height:88vh; max-height:88dvh; padding:0;
-  border:1px solid #354550; border-radius:16px; background:#0b1115; color:#f2f4f5;
+  --learn-surface:var(--surface,#0A0D10); --learn-frame:var(--surface,#060809);
+  --learn-control:var(--surface-2,#10151A);
+  width:min(660px,94vw); max-width:none; max-height:88vh; max-height:88dvh; padding:0;
+  border:1px solid var(--line-2); border-radius:var(--t-r,0); background:var(--learn-surface); color:var(--ink);
   margin:auto; overflow:auto; overscroll-behavior:contain; text-align:left;
-  font:400 15px/1.6 var(--f-read); color-scheme:dark; box-shadow:0 20px 70px #0009;
+  font:400 var(--t-read,var(--fs-read))/1.6 var(--f-read); color-scheme:dark; box-shadow:var(--t-shadow,0 20px 70px #0009);
 }
-#learn, #learn * {cursor:auto}
-#learn::backdrop {background:#020508cf}
-#learn .learn-head {position:sticky;z-index:1;top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0b1115;padding:10px 18px;border-bottom:1px solid #26363e;color:var(--cyan);font-size:13px}
-#learnBody {padding:20px 24px 24px;overflow-wrap:anywhere}
-#learn h2 {margin:0 0 16px;font:600 24px/1.24 var(--f-read);letter-spacing:-.03em}
-#learn h3 {font:600 16px/1.4 var(--f-read);color:var(--cyan);margin:18px 0 8px;scroll-margin-top:82px}
+#learn::backdrop {background:rgba(5,6,7,.82)}
+#learn .learn-head {position:sticky;z-index:1;top:0;align-items:center;padding:0 6px 0 16px;background:var(--learn-frame)}
+#learnTag {color:var(--cyan);font-size:var(--t-label,var(--fs-ui));overflow-wrap:anywhere}
+#learnBody {padding:24px 28px 28px;overflow-wrap:anywhere}
+#learn h2 {margin:0 0 16px;font:var(--title-weight) var(--t-title,var(--fs-title))/1.15 var(--f-title);letter-spacing:0}
+#learn h3 {font:600 var(--t-read,var(--fs-read))/1.4 var(--f-read);color:var(--ink-2);margin:18px 0 8px;scroll-margin-top:68px}
 #learn h2:focus,#learn h3:focus {outline:0}
 #learn p,#learn ol {margin:12px 0}
 #learn ol,.learn-project ol {padding-left:22px}
@@ -46,26 +48,42 @@ html.phone .nav .learn-link,.intro-on .nav .learn-link,.topic-on .nav .learn-lin
 #learn #learnClose {font-size:22px;padding:0;min-width:40px;min-height:40px}
 #learn .learn-dots {display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
 #learn .learn-dots button {min-width:0;padding:4px}
-#learn .learn-dots .done {background:#104146;color:var(--cyan)}
+#learn .learn-dots .done {background:var(--learn-control);color:var(--cyan)}
 #learn .learn-dots .skipped {border-style:dashed}
-#learn :disabled {opacity:.55;cursor:default}
-#learn .learn-path {font-size:13px;color:var(--ink-2)}
-#learn [aria-current=step] {border-color:var(--cyan);box-shadow:inset 0 -3px var(--cyan)}
-#learn pre {margin:12px 0;padding:14px;border:1px solid #27363d;border-radius:8px;overflow:auto;background:#05080a;color:#c4f6fb;font:14px/1.6 var(--f-code,monospace);white-space:pre;user-select:text}
-#learn .learn-example {margin:14px 0;color:#cbf5fa}
-#learn .learn-actions {display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:12px}
-#learn #learnFeedback {color:#b4f3ef}
+#learn .learn-path {font-size:var(--t-ui,var(--fs-ui));color:var(--muted)}
+#learn [aria-current=step] {border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)}
+#learn :is(pre, input, textarea) {border:1px solid var(--line-2);border-radius:var(--t-r,0);
+  background:var(--code-bg);color:var(--ink);font-family:var(--f-code);caret-color:var(--cyan);user-select:text;cursor:text}
+#learn :is(input,textarea):focus {border-color:var(--cyan)}
+#learn input {min-height:42px;min-width:0;width:120px;flex:1;padding:8px 10px;font-size:16px}
+#learn pre {margin:12px 0;padding:12px 14px;overflow:auto;font-size:var(--fs-code);line-height:1.6;white-space:pre}
+#learn :is(p,label,summary) code {font-family:var(--f-code);color:var(--type)}
+#learn .learn-example {margin:14px 0;color:var(--ink-2)}
+#learn .learn-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-top:12px}
+#learn :is(#learnFeedback,#learnV2Feedback,#learnV2FinalStatus) {color:var(--ink-2)}
 #learnExplain {margin-top:10px}
 #learnFeedback:empty {display:none}
 #learn summary,.learn-project summary {cursor:pointer;color:var(--cyan);padding:6px 0}
-#learn .learn-v2-depth {border:1px solid #27363d;border-radius:8px;margin:12px 0;padding:4px 12px}
+/* The lesson uses the same themed chrome above the shared study controls. */
+#learn button {
+  min-height:42px;padding:8px 14px;background:transparent;border:1px solid var(--line-2);color:var(--ink-2);
+  border-radius:var(--t-r,0);font:500 var(--t-ui,var(--fs-ui))/1.4 var(--f-mono);letter-spacing:.04em;
+}
+#learn button:hover {color:var(--ink)}
+#learn button.learn-primary {background:var(--cyan);color:var(--on-cyan);border-color:var(--cyan);
+  font-family:var(--f-display);font-size:var(--t-read,var(--fs-read));font-weight:600;clip-path:var(--step-corner)}
+#learn button.learn-primary:focus-visible {box-shadow:inset 0 0 0 2px var(--on-cyan)}
+#learn button:disabled {background:var(--learn-control);color:var(--muted);border-color:var(--line-2);cursor:not-allowed;clip-path:none}
+#learn :is(button,input,textarea,summary,pre):focus-visible,.learn-link:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
+#learn #learnClose {font:400 18px/1 var(--f-read);padding:0;min-width:40px;min-height:40px;border-color:transparent;color:var(--muted)}
+#learn #learnClose:hover {color:var(--cyan)}
+#learn .learn-dots {padding:8px 0;border-block:1px solid var(--line-2)}
+#learn .learn-v2-depth {border:1px solid var(--line-2);background:var(--learn-frame);margin:12px 0;padding:4px 12px}
 #learn .learn-v2-depth summary {min-height:36px;align-content:center}
 #learn [data-v2-review] {text-align:left;overflow-wrap:anywhere;white-space:normal}
 #learn .learn-v2-form label,#learn .learn-v2-depth label {display:block;margin:10px 0 6px}
-#learn :is(.learn-v2-form,.learn-v2-depth) textarea {box-sizing:border-box;width:100%;min-width:0;max-width:100%;resize:vertical;cursor:text;user-select:text;
-  padding:10px;border:1px solid #3a5660;border-radius:8px;background:#05080a;color:#c4f6fb;
-  font:16px/1.5 var(--f-code,monospace);scroll-margin-top:70px}
-#learn :is(.learn-v2-form,.learn-v2-depth) :is(textarea,summary,pre):focus-visible, #learn pre[tabindex]:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
+#learn :is(.learn-v2-form,.learn-v2-depth) textarea {width:100%;min-width:0;max-width:100%;resize:vertical;padding:10px;
+  font-size:16px;line-height:1.5;scroll-margin-top:68px}
 #learn .learn-v2-next {color:var(--ink-2)}
 #learn #learnV2Editions,#learn #learnNewEdition {margin-top:12px}
 html.phone #learn .learn-v2-depth summary {min-height:44px}
@@ -75,10 +93,8 @@ html.phone #learn .learn-v2-depth summary {min-height:44px}
   .learn-link, #learn button {min-height:44px}
   #learn .learn-dots {grid-template-columns:repeat(5,1fr)}
   #learn .learn-actions button {flex-grow:1}
-  #learn h2 {font-size:21px}
+  #learn h2 {font-size:var(--t-h2,25px)}
 }
-html.next.phone .learn-link, html.next.phone #learn .learn-head {font-size:14px}
-html.next.phone #learn, html.next.phone #learn input {font-size:16px}
-html.next #learn h2, html.next #learn #learnClose {font-size:20px}
-html.next:not(.phone) .learn-project, html.next:not(.phone) #learn :is(h3,pre,input,button) {font-size:15px}
+html.next.phone .learn-link {font-size:14px}
+html.next:not(.phone) .learn-project {font-size:15px}
 html.phone #learn #learnClose {min-width:44px;min-height:44px}

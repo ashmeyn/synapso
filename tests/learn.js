@@ -164,6 +164,8 @@ async function run() {
         await page.inputValue('#ans')===partial && (await page.textContent('#learnStatus')).includes('с разбором'));
       await page.reload();
       await page.waitForSelector('#main.is-topic');
+      // The desktop renders the restored title through the typewriter; topic visibility alone is not readiness.
+      await page.waitForFunction(()=>document.querySelector('#pane-practice .step-title')?.textContent.includes('Срок доставки посылки'));
       await s.check(tag+': routed Optional draft survives reload', (await taskTitle()).includes('Срок доставки посылки') &&
         await page.inputValue('#ans')===partial);
       await grade(data.bank.find(x=>x.id==='opt-b2').check.accept[0]);

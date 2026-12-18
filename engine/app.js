@@ -2236,39 +2236,81 @@ refreshRun(); refreshBackupNote();
 
 /* ---------- global cursor ---------- */
 (function globalCursor(){
-  const cur=$("cur"), txt=$("curTxt"); if(PHONE || window.matchMedia("(pointer: coarse)").matches){ document.documentElement.style.setProperty("cursor","auto"); cur.remove(); return; }
-  let x=-100,y=-100, px=-100, py=-100, cw=28, ch=28, inside=false, target=null, down=false;
+  const cur=$("cur"), root=document.documentElement, dialog=$("learn");
+  if(PHONE){ cur.remove(); return; }
+  let x=0,y=0,px=0,py=0,cw=28,ch=28,tracked=false,target=null,down=false,drawn=false;
+  let last=performance.now(), settled=true, locked=false, busyUntil=0;
+  const rings=new Set();
   const SEL="button:not(:disabled), a[href], [role=tab], label[for], summary, .qa, .rung, .blabel, .pal-list button, input[type=range]";
-  document.addEventListener("pointermove",e=>{ x=e.clientX; y=e.clientY; inside=true; target=e.target; },{passive:true});
-  document.addEventListener("pointerleave",()=>{ inside=false; });
-  document.documentElement.addEventListener("mouseleave",()=>{ inside=false; });
-  document.addEventListener("pointerdown",e=>{ down=true; const r=document.createElement("div"); r.className="xcur-ring"; r.style.left=e.clientX+"px"; r.style.top=e.clientY+"px"; document.body.appendChild(r); setTimeout(()=>r.remove(),500); });
-  document.addEventListener("pointerup",()=>{ down=false; });
-  let last=performance.now(), settled=false, locked=false, busyUntil=0;
-  function loop(now){
-    const dt=Math.min(0.05,(now-last)/1000); last=now;
-    let tx=x, ty=y, tw=28, th=28, mode="";
-    let el = target && target.closest ? target.closest(SEL) : null; if(el && el.closest("#brain.intro, #brain.mini .overlay")) el=null;
-    const field = target && target.closest ? target.closest("textarea, input[type=text], input:not([type])") : null;
-    if(window.mapLock && !el){ tx=window.mapLock.x; ty=window.mapLock.y; tw=20; th=20; mode="lock"; txt.textContent=""; }
-    else if(el && el.isConnected){ const r=el.getBoundingClientRect(); if(r.width<480 && r.height<140){ tx=r.left+r.width/2; ty=r.top+r.height/2; tw=r.width+12; th=r.height+10; } else { tw=36; th=36; } mode="btn"; txt.textContent=""; }
-    else if(field){ mode="text"; tw=12; th=24; txt.textContent=""; }
-    else { txt.textContent = ""; }
-    const k=Math.min(1,dt*(mode==="btn"?18:mode==="lock"?22:30));
-    px+=(tx-px)*k; py+=(ty-py)*k; cw+=(tw-cw)*Math.min(1,dt*16); ch+=(th-ch)*Math.min(1,dt*16);
-    const sc = down ? 0.82 : 1;
-    cur.style.width=cw.toFixed(1)+"px"; cur.style.height=ch.toFixed(1)+"px";
-    cur.style.transform=`translate(${(px-cw/2).toFixed(1)}px,${(py-ch/2).toFixed(1)}px) scale(${sc})`;
-    cur.className="xcur"+(inside?" on":"")+(mode?" "+mode:"")+(down?" down":"");
-    window.curPos={x:px,y:py,inside};
-    settled = Math.abs(tx-px)<0.05 && Math.abs(ty-py)<0.05 && Math.abs(tw-cw)<0.05 && Math.abs(th-ch)<0.05; locked = mode==="lock";
+  const native="textarea, input:not([type]), input:is([type=text],[type=search],[type=email],[type=url],[type=password],[type=tel],[type=number]), [contenteditable]:not([contenteditable=false]), .split, :disabled";
+  const canDraw=()=>tracked && target?.isConnected && !dialog?.open && !target.closest(native);
+  function useNative(){
+    if(drawn){
+      drawn=false;
+      root.classList.remove("cursor-custom");
+      cur.className="xcur";
+      window.curPos={x,y,inside:false};
+    }
+    settled=true; locked=false;
   }
-  /* the cursor box moves only until it reaches its target; on the map a locked node keeps moving with the brain */
-  const curLoop=makeLoop(loop, now=>!settled || now<busyUntil || (locked && isMapMode()));
-  const stir=()=>{ busyUntil=performance.now()+700; curLoop.wake(); };
-  ["pointermove","pointerdown","pointerup","pointerleave","wheel","keydown","keyup","click"].forEach(n=>document.addEventListener(n,stir,{passive:true}));
-  document.addEventListener("scroll",stir,{passive:true,capture:true}); window.addEventListener("resize",stir);
-  curLoop.wake();
+  function forget(){
+    tracked=false; target=null; down=false;
+    for(const ring of rings) ring.remove(); rings.clear();
+    useNative(); curLoop.stop();
+  }
+  function loop(now){
+    if(!canDraw()){ useNative(); return; }
+    const dt=Math.min(.05,(now-last)/1000); last=now;
+    let tx=x, ty=y, tw=28, th=28, style="";
+    let el=target.closest(SEL); if(el?.closest("#brain.intro, #brain.mini .overlay")) el=null;
+    if(window.mapLock && target.closest("#brain") && !el){ tx=window.mapLock.x; ty=window.mapLock.y; tw=20; th=20; style="lock"; }
+    else if(el){
+      const r=el.getBoundingClientRect();
+      if(r.width<480 && r.height<140){ tx=r.left+r.width/2; ty=r.top+r.height/2; tw=r.width+12; th=r.height+10; }
+      else { tw=36; th=36; }
+      style="btn";
+    }
+    // Returning from native mode must start at the new pointer, not animate from an old location.
+    if(!drawn){ px=tx; py=ty; cw=tw; ch=th; }
+    const k=Math.min(1,dt*(style==="btn"?18:style==="lock"?22:30));
+    px+=(tx-px)*k; py+=(ty-py)*k; cw+=(tw-cw)*Math.min(1,dt*16); ch+=(th-ch)*Math.min(1,dt*16);
+    cur.style.width=cw.toFixed(1)+"px"; cur.style.height=ch.toFixed(1)+"px";
+    cur.style.transform=`translate(${(px-cw/2).toFixed(1)}px,${(py-ch/2).toFixed(1)}px) scale(${down ? .82 : 1})`;
+    cur.className="xcur on"+(style?" "+style:"")+(down?" down":"");
+    if(!drawn){ drawn=true; root.classList.add("cursor-custom"); }
+    window.curPos={x:px,y:py,inside:true};
+    settled=Math.abs(tx-px)<.05 && Math.abs(ty-py)<.05 && Math.abs(tw-cw)<.05 && Math.abs(th-ch)<.05; locked=style==="lock";
+  }
+  const curLoop=makeLoop(loop, now=>drawn && (!settled || now<busyUntil || (locked && isMapMode())));
+  function wake(){
+    if(!canDraw()){ useNative(); curLoop.stop(); return; }
+    busyUntil=performance.now()+700; curLoop.wake();
+  }
+  function point(e){
+    if(e.pointerType!=="mouse"){ forget(); return; }
+    tracked=true; x=e.clientX; y=e.clientY;
+    target=e.target instanceof Element ? e.target : null;
+    wake();
+  }
+  function retarget(){ if(tracked){ target=document.elementFromPoint(x,y); wake(); } }
+  document.addEventListener("pointermove",point,{passive:true});
+  document.addEventListener("pointerover",e=>{ if(tracked) point(e); },{passive:true});
+  document.addEventListener("pointerdown",e=>{
+    point(e); if(e.button!==0 || !canDraw()) return;
+    down=true; const r=document.createElement("div"); r.className="xcur-ring";
+    r.style.left=x+"px"; r.style.top=y+"px"; document.body.appendChild(r); rings.add(r);
+    setTimeout(()=>{ r.remove(); rings.delete(r); },500);
+  },{passive:true});
+  document.addEventListener("pointerup",e=>{ down=false; point(e); },{passive:true});
+  for(const name of ["wheel","keydown","keyup","click"]) document.addEventListener(name,retarget,{passive:true});
+  document.addEventListener("scroll",retarget,{passive:true,capture:true});
+  window.addEventListener("resize",retarget);
+  root.addEventListener("pointerleave",forget,{passive:true});
+  document.addEventListener("pointercancel",forget,{passive:true});
+  window.addEventListener("blur",forget);
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) forget(); });
+  // In the native top layer the browser cursor must take over, even without any pointer movement.
+  if(dialog) new MutationObserver(forget).observe(dialog,{attributes:true,attributeFilter:["open"]});
 })();
 function isMapMode(){ return mode==="map"; }
 
