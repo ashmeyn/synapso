@@ -33,7 +33,9 @@ function run(dir,name,source){
 }
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synapso-theory-bridges-'));
 try{
-  const loader=example('uilife','Почему экран может подождать, не зависая');
+  const awaitHeading='Почему экран может подождать, не зависая';
+  const loader=example('uilife',awaitHeading,s=>s.startsWith('enum SummaryError:'));
+  const standalone=example('uilife',awaitHeading,s=>s.startsWith('let loader = SummaryLoader()'));
   const data=example('uilife','Пишем в лоб: строки по номерам',s=>s.startsWith('struct Episode: Identifiable'));
   const appear=example('uilife','onAppear — это не init');
   const attached=example('uilife','.task: загрузка относится к экрану');
@@ -57,6 +59,11 @@ try{
   ].join('\n'));
   assert.deepEqual(result,['Описание эпизода 12','Описание эпизода 17','true','true']);
   console.log('Theory bridge: displayed loader success, changed input, error as nil, cooperative cancellation');
+  const missing=standalone.replace('.summary(for: 12)','.summary(for: 0)');
+  assert.notEqual(missing,standalone);
+  assert.deepEqual(run(dir,'load_shown',loader+'\n'+standalone),['Описание эпизода 12']);
+  assert.deepEqual(run(dir,'load_shown_missing',loader+'\n'+missing),['Нет описания']);
+  console.log('Theory bridge: displayed standalone Swift block prints the description and fallback');
 
   const counter=example('feature','Один склад, один владелец изменений');
   assert.equal(counter.split('let desk = StockDesk(1)').length,2);

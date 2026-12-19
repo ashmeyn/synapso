@@ -5,7 +5,7 @@ const { IDX, phoneUi, desktopUi } = require('./ui');
 
 const TOPICS = [
   { id: 'uilife', heading: 'Почему экран может подождать, не зависая', later: 'onAppear — это не init',
-    sample: 'enum SummaryError:', use: 'try? await', key: 'Сверка: описание эпизода' },
+    sample: 'enum SummaryError:', use: 'summary = try? await', key: 'Сверка: описание эпизода' },
   { id: 'feature', heading: 'Один склад, один владелец изменений', later: 'Два обновления — два уровня защиты',
     sample: 'actor StockDesk', use: 'actor ControlledSupplyRemote', key: 'Сверка: последняя упаковка' },
 ];
@@ -49,6 +49,29 @@ async function run() {
           const bridge = cards.nth(here);
           await check(t.id+' learner can reach the displayed example by advancing the actual lesson',
             !await bridge.evaluate(el=>el.classList.contains('locked')) && await bridge.locator('code',{hasText:t.sample}).isVisible());
+          if (t.id==='uilife') {
+            const firstAwait = await cards.evaluateAll(els => els.findIndex(el=>[...el.querySelectorAll('pre code')].some(c=>c.textContent.includes('try? await'))));
+            await check('the first standalone try? await is in its own teaching card', firstAwait===here, {here,firstAwait});
+            const blocks = bridge.locator('pre.lcode > code');
+            const standalone = blocks.filter({hasText:'print(text ?? "Нет описания")'});
+            const shown = await standalone.count()===1;
+            await check('the runnable snippet is a separate highlighted code block, not inline prose',
+              await blocks.count()===2 && shown && await standalone.locator('.t-kw').count()>0 &&
+              await bridge.locator('p code',{hasText:'print('}).count()===0);
+            if (phone && shown) {
+              await check('runnable snippet stays on episode 07 / 12', await page.textContent('#epN')==='07 / 12');
+              await page.setViewportSize({width:320,height:IPHONE.viewport.height});
+              await page.waitForFunction(()=>document.documentElement.clientWidth===320);
+              const codeBox = await standalone.evaluate(el=>({
+                width:el.parentElement.clientWidth,scroll:el.parentElement.scrollWidth,
+                lines:el.textContent.split('\n').map(line=>line.length),
+              }));
+              await check('four short code lines fit in the viewport at 320 CSS px',
+                codeBox.width>0 && codeBox.scroll<=codeBox.width+1 && codeBox.lines.length===4 && codeBox.lines.every(n=>n<=30),codeBox);
+              await page.setViewportSize(IPHONE.viewport);
+              await page.waitForFunction(w=>document.documentElement.clientWidth===w,IPHONE.viewport.width);
+            }
+          }
           const geo = await docOverflow(page);
           await check(t.id+' does not cause page-level horizontal overflow', geo.sw<=geo.cw+1, geo);
           const key = page.locator('#pane-theory h3',{hasText:t.key});
