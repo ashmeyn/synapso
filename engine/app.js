@@ -1919,8 +1919,16 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
 function renderCheat(){
   const t=topics[current], R=DATA.ref, pane=$("pane-cheat");
   const ch=R.cheat[t.id], one=R.one[t.id], fol=R.follow[t.id]||[], cmp=R.compare[t.id]||[], ln=R.links[t.id]||[];
-  const errs=errList(t.id);
-  $("tab-cheat").hidden = !(ch||one||fol.length||cmp.length||ln.length||errs.length);
+  const card=R.cards?.[t.id], errs=errList(t.id);
+  $("tab-cheat").hidden = !(card||ch||one||fol.length||cmp.length||ln.length||errs.length);
+  const first=card ? `<section class="ch-card" aria-labelledby="ch-card-title">
+    <h2 id="ch-card-title">${esc(card.title)}</h2>
+    <p>${esc(card.when)}</p>
+    <pre class="lcode"><code>${hl(card.code)}</code></pre>
+    <p><b>Вывод:</b> <samp>${esc(card.out)}</samp></p>
+    <p>${esc(card.why)}</p>
+    <p><b>Проверь себя:</b> ${esc(card.try)}</p>
+  </section>` : "";
   const qa=(q,a)=>`<button type="button" class="qa" aria-expanded="false"><span class="q">${esc(q)}</span><span class="a" hidden>${esc(a)}</span></button>`;
   const errHTML = errs.length ? `<h5 class="ch-h err-h">ТВОИ ОШИБКИ · ${errs.length}</h5><ul class="errs">${errs.map((e,k)=>`<li><div><span class="eq">${esc(e.q)}</span>${e.note?`<span class="en">${esc(e.note)}</span>`:""}${(b=>b?`<span class="eb${b.done?" off":""}">${backLabel(b)}</span>`:`<span class="eb off">В РАН НЕ ВЕРНЁТСЯ · ОЦЕНКА НЕ «НЕТ»</span>`)(backFor(t.id, e.q))}</div><span class="ed">${fmtDate(e.at)}</span><button type="button" class="ex" data-k="${k}" title="Разобрался — убрать">✓</button></li>`).join("")}</ul>` : "";
   const left = errHTML + (ch?`<h5 class="ch-h">ШПАРГАЛКА</h5><ol class="ch-list">${ch.map(x=>`<li>${esc(x)}</li>`).join("")}</ol>`:"")
@@ -1929,7 +1937,7 @@ function renderCheat(){
     + (one?`<h5 class="ch-h">ОДНОЙ СТРОКОЙ</h5>${qa(one.q,one.a)}`:"")
     + (fol.length?`<h5 class="ch-h">СОБЕСЕДУЮЩИЙ СПРОСИТ ДАЛЬШЕ</h5>${fol.map(f=>qa(f[0],f[1])).join("")}`:"")
     + (ln.length?`<h5 class="ch-h">МАТЕРИАЛЫ</h5><ul class="ch-links">${ln.map(l=>`<li><a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])} <span>↗</span></a></li>`).join("")}</ul>`:"");
-  pane.innerHTML = (left||right) ? `<div class="ch"><section class="ch-col">${left}</section><section class="ch-col">${right}</section></div>` : `<p class="empty">Шпаргалки для этой темы пока нет.</p>`;
+  pane.innerHTML = first + ((left||right) ? `<div class="ch"><section class="ch-col">${left}</section><section class="ch-col">${right}</section></div>` : first ? "" : `<p class="empty">Шпаргалки для этой темы пока нет.</p>`);
   pane.querySelectorAll(".qa").forEach(b=>b.addEventListener("click",()=>{ const a=b.querySelector(".a"), open=a.hidden; a.hidden=!open; b.setAttribute("aria-expanded",open); }));
   pane.querySelectorAll(".errs .ex").forEach(b=>b.addEventListener("click",()=>{ const list=errList(t.id); list.splice(+b.dataset.k,1); store.set("pm.err."+t.id,list); renderCheat(); }));
 }

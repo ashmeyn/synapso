@@ -60,6 +60,21 @@ async function run() {
       await page.tap('#tab-' + n);
       await page.waitForTimeout(300);
       await s.check(`${n} pane shown`, await page.isVisible('#pane-' + n));
+      if (n === 'cheat') {
+        const card = await page.evaluate(() => {
+          const pane = document.querySelector('#pane-cheat');
+          const el = pane.querySelector('.ch-card');
+          if (!el) return null;
+          const code = el.querySelector('pre');
+          return { first: pane.firstElementChild === el, reference: !!pane.querySelector('.ch-list'),
+            lead: el.children[1].textContent, code: code.textContent, out: el.querySelector('samp').textContent,
+            fits: code.scrollWidth <= code.clientWidth + 1 };
+        });
+        await s.check('Optional card starts with a situation and keeps the reference',
+          card && card.first && card.reference && card.lead.includes('Имя пользователя'), card);
+        await s.check('Optional card shows the full Swift example and result on phone',
+          card && card.fits && card.code === 'let name: String? = nil\nprint(name ?? "Гость")' && card.out === 'Гость', card);
+      }
       await noHScroll(n);
       await quiet(n);
     }
