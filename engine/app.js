@@ -57,8 +57,15 @@ const CROSS = [["clos","weak"],["proto","gen"],["di","tests"],["async","urls"],[
 /* ---------- sound: generative ambience + responsive fx (synthesized, off by default) ---------- */
 const sfx = (()=>{
   const ls=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } };
-  let keyProf=(v=>v==="off"?"off":"drop")(ls("pm.keysnd","drop")), on = ls("pm.sfx","0")==="1", volAmb=+ls("pm.volAmb","0.45"), volFx=+ls("pm.volFx","0.7");
-  let ctx=null, master, ambBus, fxBus, verb, verbSend, amb=null, scene="intro", progDone=0, progDue=0, lastTick=0, lastHover=0, lastCrack=0, sparkT=null;
+  const volume=(k,d)=>{ const n=Number(ls(k,d)); return Number.isFinite(n)?Math.min(1,Math.max(0,n)):+d; };
+  const names=["map","archive","off"];
+  let keyProf=ls("pm.keysnd","drop")==="off"?"off":"drop", on=ls("pm.sfx","0")==="1",
+    volAmb=volume("pm.volAmb","0.45"),volFx=volume("pm.volFx","0.7"),
+    preset=names.includes(ls("syn.soundscape",""))?ls("syn.soundscape",""):"map";
+  let ctx=null, master, ambBus, fxBus, verb, verbSend, amb=null, preview=null, previewBus, previewTimer,
+    armed=false, scene="intro", progDone=0, progDue=0, lastTick=0, lastHover=0, lastCrack=0, error="";
+  const put=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+  const notify=()=>document.dispatchEvent(new Event("syn:sound-state"));
   const PENTA=[0,3,5,7,10,12,15,17,19,22,24,27,29,31]; const noteF=(k,base=220)=>base*Math.pow(2,PENTA[((k%PENTA.length)+PENTA.length)%PENTA.length]/12);
   const SCENE_GAIN={intro:1, map:0.75, topic:0.16};
   function impulse(sec){ const n=ctx.sampleRate*sec, buf=ctx.createBuffer(2,n,ctx.sampleRate); for(let c=0;c<2;c++){ const d=buf.getChannelData(c); for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.6); } return buf; }
@@ -68,54 +75,63 @@ const sfx = (()=>{
     master=ctx.createGain(); master.gain.value=0.9; master.connect(ctx.destination);
     ambBus=ctx.createGain(); ambBus.gain.value=0; ambBus.connect(master);
     fxBus=ctx.createGain(); fxBus.gain.value=volFx; fxBus.connect(master);
-    verb=ctx.createConvolver(); verb.buffer=impulse(2.6); const vg=ctx.createGain(); vg.gain.value=0.9; verb.connect(vg); vg.connect(master);
+    verb=ctx.createConvolver(); verb.buffer=impulse(2.6); const vg=ctx.createGain(); vg.gain.value=0.9; verb.connect(vg); vg.connect(fxBus);   /* wet effects must obey their own volume too */
     verbSend=ctx.createGain(); verbSend.gain.value=0.35; verbSend.connect(verb);
     return true;
   }
-  function ready(){ if(!on) return false; if(!ctx && !ensure()) return false; if(ctx.state==="suspended") ctx.resume(); return true; }
+  function ready(){return !!(on && armed && ctx && !document.hidden && ctx.state==="running");}
+  function activate(){
+    if(document.hidden) return false;
+    if(!ensure()){error="Звук недоступен в этом браузере.";notify();return false;}
+    armed=true; error="";
+    if(ctx.state!=="running") ctx.resume().catch(()=>{error="Браузер не включил звук. Попробуй ещё раз.";armed=false;stopAll();notify();});
+    return true;
+  }
   function env(g,t,a,peak,dur){ g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+a); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); }
   function tone(f,dur,type,gain,opt={}){ if(!ready()) return; const t=ctx.currentTime+(opt.delay||0), o=ctx.createOscillator(), g=ctx.createGain(); o.type=type||"sine"; o.frequency.setValueAtTime(f,t); if(opt.to) o.frequency.exponentialRampToValueAtTime(opt.to,t+dur);
     env(g,t,opt.attack||0.008,gain,dur); let node=g; if(opt.pan!=null && ctx.createStereoPanner){ const pn=ctx.createStereoPanner(); pn.pan.value=opt.pan; g.connect(pn); node=pn; }
-    o.connect(g); node.connect(opt.bus||fxBus); if(opt.verb) node.connect(verbSend); o.start(t); o.stop(t+dur+0.05); }
+    o.connect(g); node.connect(opt.bus||fxBus); if(opt.verb && !opt.bus) node.connect(verbSend); o.start(t); o.stop(t+dur+0.05); }
   function noise(dur,gain,freq,q,opt={}){ if(!ready()) return; const t=ctx.currentTime+(opt.delay||0), n=Math.max(1,(ctx.sampleRate*dur)|0), buf=ctx.createBuffer(1,n,ctx.sampleRate), d=buf.getChannelData(0); for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
     const src=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain(); src.buffer=buf; f.type=opt.type||"bandpass"; f.frequency.setValueAtTime(freq,t); if(opt.to) f.frequency.exponentialRampToValueAtTime(opt.to,t+dur); f.Q.value=q||1; g.gain.value=gain;
     let node=g; if(opt.pan!=null && ctx.createStereoPanner){ const pn=ctx.createStereoPanner(); pn.pan.value=opt.pan; g.connect(pn); node=pn; }
-    src.connect(f); f.connect(g); node.connect(opt.bus||fxBus); if(opt.verb) node.connect(verbSend); src.start(t); }
-  /* ---- generative ambience ---- */
-  const VOICES=[55,82.41,110,130.81,164.81,196,246.94];
-  function startAmb(){
-    if(amb || !ready()) return;
-    const filt=ctx.createBiquadFilter(); filt.type="lowpass"; filt.frequency.value=520; filt.Q.value=0.7; filt.connect(ambBus); filt.connect(verbSend);
-    const lfo=ctx.createOscillator(), lfoG=ctx.createGain(); lfo.frequency.value=0.045; lfoG.gain.value=260; lfo.connect(lfoG); lfoG.connect(filt.frequency); lfo.start();
-    const voices=VOICES.map((f,i)=>{ const o=ctx.createOscillator(), g=ctx.createGain(), wob=ctx.createOscillator(), wg=ctx.createGain();
-      o.type = i<2 ? "sine" : "triangle"; o.frequency.value=f; o.detune.value=(Math.random()-0.5)*9; g.gain.value=0;
-      wob.frequency.value=0.03+Math.random()*0.06; wg.gain.value= i<2 ? 0.018 : 0.009; wob.connect(wg); wg.connect(g.gain); wob.start();
-      o.connect(g); g.connect(filt); o.start(); return {o,g}; });
-    const dis=ctx.createOscillator(), dg=ctx.createGain(); dis.type="sine"; dis.frequency.value=116.5; dg.gain.value=0; dis.connect(dg); dg.connect(filt); dis.start();
-    amb={filt,voices,dg}; updateAmb(); sparkLoop();
-  }
+    src.connect(f); f.connect(g); node.connect(opt.bus||fxBus); if(opt.verb && !opt.bus) node.connect(verbSend); src.start(t); }
+  const ambientState=()=>({scene,done:progDone,due:progDue});
+  function stopScene(){ if(amb){amb.stop();amb=null;} }
+  function stopPreview(update=true){clearTimeout(previewTimer); if(preview){preview.stop();preview=null;previewBus.disconnect();previewBus=null;}
+    if(update){updateAmb();notify();} }
+  function stopAll(){stopPreview(false);stopScene();if(ctx && ctx.state!=="closed") ctx.suspend().catch(()=>{});}
   function updateAmb(){
-    if(!amb || !ctx) return; const t=ctx.currentTime, n=Math.min(VOICES.length, 2+Math.floor(progDone/6));
-    amb.voices.forEach((v,i)=>v.g.gain.setTargetAtTime(i<n ? (i<2?0.06:0.026) : 0, t, 2.5));
-    amb.dg.gain.setTargetAtTime(Math.min(0.04, progDue*0.01), t, 3);
-    amb.filt.frequency.setTargetAtTime(scene==="intro" ? 760 : 520, t, 2);
-    ambBus.gain.setTargetAtTime(on ? volAmb*(SCENE_GAIN[scene]??0.7)*0.5 : 0, t, scene==="topic" ? 0.8 : 1.6);
+    if(!ctx || !armed || !on || document.hidden || preset==="off" || volAmb===0){stopScene();return;}
+    if(!amb) amb=SynSoundscape.create(ctx,ambBus,preset,ambientState());
+    else amb.update(ambientState());
+    const level=preset==="archive"?.79:(SCENE_GAIN[scene]??.7)*.5;
+    ambBus.gain.setTargetAtTime(preview?0:volAmb*level,ctx.currentTime,.075);
   }
-  function sparkLoop(){ clearTimeout(sparkT); const wait = scene==="intro" ? 1600+Math.random()*2200 : scene==="map" ? 3500+Math.random()*4500 : 9000+Math.random()*9000;
-    sparkT=setTimeout(()=>{ if(on && amb && scene!=="topic"){ const k=5+((Math.random()*7)|0); tone(noteF(k,220), 2.4, "sine", 0.035*volAmb, {bus:ambBus, verb:true, attack:0.02, pan:(Math.random()-0.5)*0.8}); if(scene==="intro" && Math.random()<0.4) tone(noteF(k+2,220), 2.6, "sine", 0.02*volAmb, {bus:ambBus, verb:true, attack:0.03, delay:0.35}); } sparkLoop(); }, wait); }
+  function silenceInBackground(){armed=false;stopAll();notify();}
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)silenceInBackground();});
+  window.addEventListener("pagehide",silenceInBackground);
   return {
-    get on(){ return on; }, get volAmb(){ return volAmb; }, get volFx(){ return volFx; },
-    toggle(){ on=!on; try{ localStorage.setItem("pm.sfx", on?"1":"0"); }catch(e){}
-      if(on){ ensure(); if(ctx && ctx.state==="suspended") ctx.resume(); startAmb(); updateAmb(); this.select(); } else { updateAmb(); setTimeout(()=>{ if(!on && ctx && ctx.state==="running") ctx.suspend(); }, 2500); } return on; },
-    wake(){ if(on){ ensure(); if(ctx && ctx.state==="suspended") ctx.resume(); startAmb(); updateAmb(); } },
-    setVol(kind,v){ v=Math.max(0,Math.min(1,v)); if(kind==="amb"){ volAmb=v; try{ localStorage.setItem("pm.volAmb",v); }catch(e){} updateAmb(); } else { volFx=v; try{ localStorage.setItem("pm.volFx",v); }catch(e){} if(fxBus) fxBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); } },
-    setScene(m){ const was=scene; scene=m; updateAmb(); if(on && was!==m){ sparkLoop(); if(was==="topic" && m==="map") this.back(); } },
-    setProgress(done,due){ progDone=done; progDue=due; updateAmb(); },
+    get on(){return on;},get volAmb(){return volAmb;},get volFx(){return volFx;},get preset(){return preset;},
+    get previewing(){return !!preview;},get error(){return error;},
+    toggle(){ if(!on && !activate()) return false; on=!on;put("pm.sfx",on?"1":"0");
+      if(on){updateAmb();this.select();}else{armed=false;stopAll();}notify();return on;},
+    wake(){if(on && !armed && activate())updateAmb();},
+    setPreset(v){if(!names.includes(v)||preset===v)return;stopPreview(false);stopScene();preset=v;put("syn.soundscape",v);updateAmb();if(!on && ctx){armed=false;ctx.suspend().catch(()=>{});}notify();},
+    setVol(kind,v){v=Number(v);if(!Number.isFinite(v))return;v=Math.min(1,Math.max(0,v));
+      if(kind==="amb"){volAmb=v;put("pm.volAmb",v);if(v===0 && preview)this.endPreview();if(previewBus)previewBus.gain.setTargetAtTime(v*(preset==="map"?.5:.79),ctx.currentTime,.055);updateAmb();}
+      else{volFx=v;put("pm.volFx",v);if(fxBus)fxBus.gain.setTargetAtTime(v,ctx.currentTime,.055);}notify();},
+    preview(){if(preview){this.endPreview();return;}if(preset==="off"||volAmb===0||!activate())return;
+      previewBus=ctx.createGain();previewBus.gain.value=volAmb*(preset==="map"?.5:.79);previewBus.connect(master);
+      preview=SynSoundscape.create(ctx,previewBus,preset,{...ambientState(),scene:"map"});updateAmb();
+      previewTimer=setTimeout(()=>this.endPreview(),10000);notify();},
+    endPreview(){if(!preview)return;stopPreview();if(!on){armed=false;if(ctx)ctx.suspend().catch(()=>{});}},
+    setScene(m){const was=scene;scene=m;updateAmb();if(on && was==="topic" && m==="map")this.back();},
+    setProgress(done,due){progDone=done;progDue=due;updateAmb();},
     hover(b,k){ const n=performance.now(); if(n-lastHover<60) return; lastHover=n; tone(noteF((b*2+(k||0))%10+3,220), 0.32, "triangle", 0.03, {verb:true}); },
     select(b){ const r=(b||0)*2%7; [0,2,4].forEach((d,j)=>tone(noteF(r+d+5,220),0.7,"sine",0.035,{delay:j*0.035,verb:true})); },
     tick(){ const n=performance.now(); if(n-lastTick<42) return; lastTick=n; noise(0.012,0.04,4200+Math.random()*1800,2.5); },
     get keyProf(){ return keyProf; },
-    setKeyProf(n){ keyProf=n; try{ localStorage.setItem("pm.keysnd",n); }catch(e){} },
+    setKeyProf(n){ keyProf=n==="off"?"off":"drop";put("pm.keysnd",keyProf);notify(); },
     key(kind,ch){ if(keyProf==="off") return; const r=Math.random(), c=ch?ch.charCodeAt(0):0;
       if(keyProf==="tw"){
         if(kind==="enter"){ tone(2600,0.55,"sine",0.04,{verb:true}); noise(0.28,0.05,1600,1,{to:300}); noise(0.05,0.06,600,1); }
@@ -148,11 +164,12 @@ const sfx = (()=>{
     no(){ tone(160,0.24,"sawtooth",0.035,{to:70}); noise(0.08,0.05,900,0.8); },
     open(){ noise(0.55,0.06,300,0.7,{to:3800,type:"bandpass",verb:true}); tone(110,0.6,"sine",0.05,{to:440,verb:true}); },
     back(){ noise(0.45,0.05,3200,0.7,{to:260,verb:true}); tone(440,0.5,"sine",0.04,{to:110}); },
-    wave(){ tone(98,1.6,"sine",0.025,{attack:0.4,bus:ambBus,verb:true}); },
+    wave(){ if(preset!=="map"||!amb||preview)return; tone(98,1.6,"sine",0.025,{attack:0.4,bus:ambBus,verb:true}); },
     ping(){ tone(1320,0.9,"sine",0.05,{verb:true}); tone(1320,0.9,"sine",0.025,{delay:0.28,verb:true}); tone(1320,0.9,"sine",0.012,{delay:0.56,verb:true}); }
   };
 })();
-document.addEventListener("pointerdown",()=>sfx.wake(),{once:true});
+// Do not arm the graph on load, mouseover, timers, visibility or programmatic UI events.
+for(const type of ["pointerdown","keydown"])document.addEventListener(type,e=>{if(e.isTrusted)sfx.wake();},{capture:true,passive:true});
 
 /* ---------- text scramble on hover ---------- */
 const SCR_CH="▓▒░<>/\\#$%&*+=01{}[]ЖЗЛФЦЭ";
@@ -849,7 +866,7 @@ function refreshProgress(){
 let plEl=null, plOpen=null, plScroll=0;
 function plistBuild(){
   plEl=document.createElement("section"); plEl.id="plist"; plEl.className="plist"; plEl.hidden=true; plEl.setAttribute("aria-label","Список тем");
-  plEl.innerHTML=`<div class="pl-top"><button type="button" class="learn-link" data-learn="start">Swift с нуля</button><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
+  plEl.innerHTML=`<div class="pl-top"><div class="prefs-row"><button type="button" class="learn-link" data-learn="start">Swift с нуля</button><button type="button" class="prefs-entry" id="prefsList" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button></div><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
   mainEl.appendChild(plEl);
   study.refresh();
   const acts=$("plActs"); ["runBtn","mixBtn","srchBtn"].forEach(id=>{ const b=$(id); if(b) acts.appendChild(b); });
@@ -1717,7 +1734,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const bst = inBank ? bankStat(s.id) : null;
   // Ordinary repeats may use the same local exercise. Blind recall and strict mode still hide assistance.
   const precheckMode = t.id==="opt" && !blind && s.optionalFollowup && (s.check?.outs ? "predict" : "code");
-  pane.innerHTML = `<div class="ladder">${ladder}</div>
+  pane.innerHTML = `<div class="ladder">${ladder}</div><button type="button" class="prefs-entry prefs-ed" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
     <div class="p-side">
@@ -2161,7 +2178,7 @@ $("runBtn").addEventListener("click",openRun);
 $("mixBtn").addEventListener("click",openMix);
 $("runClose").addEventListener("click",closeRun);
 $("run").addEventListener("click",e=>{ if(e.target.id==="run") closeRun(); });
-document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("run").hidden){ e.stopImmediatePropagation(); closeRun(); } }, true);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("settings").open && !$("run").hidden){ e.stopImmediatePropagation(); closeRun(); } }, true);
 refreshRun(); refreshBackupNote();
 
 /* ---------- living background behind topic windows: fast data lanes with encrypted code ---------- */
@@ -2268,14 +2285,14 @@ refreshRun(); refreshBackupNote();
 
 /* ---------- global cursor ---------- */
 (function globalCursor(){
-  const cur=$("cur"), root=document.documentElement, dialog=$("learn");
+  const cur=$("cur"), root=document.documentElement, dialogs=[$("learn"),$("settings")].filter(Boolean);
   if(PHONE){ cur.remove(); return; }
   let x=0,y=0,px=0,py=0,cw=28,ch=28,tracked=false,target=null,down=false,drawn=false;
   let last=performance.now(), settled=true, locked=false, busyUntil=0;
   const rings=new Set();
   const SEL="button:not(:disabled), a[href], [role=tab], label[for], summary, .qa, .rung, .blabel, .pal-list button, input[type=range]";
   const native="textarea, input:not([type]), input:is([type=text],[type=search],[type=email],[type=url],[type=password],[type=tel],[type=number]), [contenteditable]:not([contenteditable=false]), .split, :disabled";
-  const canDraw=()=>tracked && target?.isConnected && !dialog?.open && !target.closest(native);
+  const canDraw=()=>tracked && target?.isConnected && !dialogs.some(d=>d.open) && !target.closest(native);
   function useNative(){
     if(drawn){
       drawn=false;
@@ -2342,7 +2359,7 @@ refreshRun(); refreshBackupNote();
   window.addEventListener("blur",forget);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden) forget(); });
   // In the native top layer the browser cursor must take over, even without any pointer movement.
-  if(dialog) new MutationObserver(forget).observe(dialog,{attributes:true,attributeFilter:["open"]});
+  dialogs.forEach(d=>new MutationObserver(forget).observe(d,{attributes:true,attributeFilter:["open"]}));
 })();
 function isMapMode(){ return mode==="map"; }
 
@@ -2467,12 +2484,13 @@ function refreshBackupNote(){
   b.textContent = any && Date.now()-last>7*DAY ? "ЭКСПОРТ ПРОГРЕССА ↓ · ПОРА" : last ? "ЭКСПОРТ ПРОГРЕССА ↓ · "+fmtDate(last) : "ЭКСПОРТ ПРОГРЕССА ↓";
 }
 $("exportBtn").addEventListener("click",exportProgress);
-function sfxLabel(){ $("sfxBtn").textContent = "ЗВУК: " + (sfx.on ? "ВКЛ" : "ВЫКЛ"); $("sfxBtn").classList.toggle("warn", sfx.on); $("vols").classList.toggle("on", sfx.on); if($("inSfx")){ $("inSfx").textContent = "ЗВУК · " + (sfx.on ? "ВКЛ" : "ВЫКЛ"); $("inSfx").classList.toggle("on", sfx.on); } }
+function sfxLabel(){ $("sfxBtn").textContent = sfx.on ? "Выключить звук" : "Включить звук"; $("sfxBtn").setAttribute("aria-pressed",String(sfx.on)); if($("keySnd"))$("keySnd").textContent="ЗВУК ПЕЧАТИ: "+(sfx.on ? (sfx.keyProf==="off"?"ВЫКЛ":"КАПЛИ") : "ВЫКЛ — нажми, чтобы включить"); $("sfxBtn").classList.toggle("warn", sfx.on); $("vols").classList.toggle("on", sfx.on); if($("inSfx")){ $("inSfx").textContent = "ЗВУК · " + (sfx.on ? "ВКЛ" : "ВЫКЛ"); $("inSfx").classList.toggle("on", sfx.on); } }
 $("volAmb").value=sfx.volAmb; $("volFx").value=sfx.volFx;
 $("volAmb").addEventListener("input",e=>sfx.setVol("amb",+e.target.value));
-$("volFx").addEventListener("input",e=>{ sfx.setVol("fx",+e.target.value); sfx.hover(2,1); });
+$("volFx").addEventListener("input",e=>sfx.setVol("fx",+e.target.value));
 $("sfxBtn").addEventListener("click",()=>{ sfx.toggle(); sfxLabel(); }); sfxLabel();
 $("importBtn").addEventListener("click",()=>$("importFile").click());
+SynSettings.install(sfx,sfxLabel);
 /* ---------- safe import: validate -> confirm -> write before delete -> rollback on failure ---------- */
 const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft"]);
 let lastSnapshot=null;
@@ -2774,7 +2792,7 @@ const sceneLoop = PHONE ? null : makeLoop(frame, now=>mode!=="topic" || now<scen
   $("inSfx").addEventListener("click",()=>{ sfx.toggle(); syncSfx(); if(typeof sfxLabel==="function") sfxLabel(); }); syncSfx();
   function start(){ if(mode!=="intro") return; sfx.open(); setMode("map"); }
   $("inStart").addEventListener("click", start);
-  window.addEventListener("keydown", e=>{ if(mode==="intro" && !(e.target.closest && e.target.closest("[data-learn]")) && (e.key==="Enter" || e.key===" ") && !(e.target.closest && e.target.closest("input,textarea"))){ e.preventDefault(); start(); } });
+  window.addEventListener("keydown", e=>{ if(mode==="intro" && !(e.target.closest && e.target.closest("[data-learn],[data-prefs],#settings,#inSfx")) && (e.key==="Enter" || e.key===" ") && !(e.target.closest && e.target.closest("input,textarea"))){ e.preventDefault(); start(); } });
 })();
 layout(); resize();
 select(curIdx,false); focusOn(curIdx); theta=tTheta; phi=tPhi;

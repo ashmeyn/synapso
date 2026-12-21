@@ -5,7 +5,7 @@ function createStudy({data, state, esc, openFirst, openBank, openPractice, prere
   panel.id = 'learn';
   panel.setAttribute('aria-labelledby', 'learnTitle');
   panel.innerHTML = `<header class="win-h learn-head"><b id="learnTag"></b>
-    <span class="win-ctl"><button id="learnClose" type="button" aria-label="Закрыть">×</button></span></header>
+    <span class="win-ctl"><button type="button" class="prefs-entry" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button><button id="learnClose" type="button" aria-label="Закрыть">×</button></span></header>
     <div id="learnBody"></div>`;
   document.body.appendChild(panel);
   const el = id => panel.querySelector('#' + id);
