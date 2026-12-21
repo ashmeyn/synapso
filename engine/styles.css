@@ -1084,3 +1084,22 @@ html:not(.phone) #pane-practice .ed{clip-path:inset(0)}
 .win::after{animation:none}
 /* in a topic the map overlay is hidden with the minimap: its endless animations (selection ring, card dot) only cost */
 #brain.mini .marker,#brain.mini .card-id i{animation:none}
+
+/* The review queue shares the existing run window, not the practice marks. */
+.reviewBtn{justify-content:center;letter-spacing:0}
+html.phone .pl-acts .reviewBtn{flex:1 1 100%;min-height:44px}
+.review-note{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin:8px 0 0;font:var(--fs-ui)/1.4 var(--f-read);color:var(--ink-2)}
+.review-note .textbtn{min-height:32px}
+html.phone .review-note .textbtn,.review-list .ghostbtn{min-height:44px}
+.review-aid{display:flex;align-items:center;gap:8px;line-height:1.35;min-height:40px;padding:4px 0;font:var(--fs-ui)/1.4 var(--f-read);color:var(--ink-2)}
+.review-aid input{flex:none;accent-color:var(--cyan);width:18px;height:18px}
+.review-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.review-list li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;padding:10px 0;border-top:1px solid var(--line-2)}
+.review-list li>span{display:grid;gap:4px;overflow-wrap:anywhere;flex:1 1 210px;color:var(--ink)}
+.review-list small{font:var(--fs-ui)/1.4 var(--f-read);color:var(--ink-2)}
+#reviewAnswer{width:100%;min-height:86px;padding:8px 10px;resize:vertical;border:1px solid var(--line-2);background:var(--bg);color:var(--ink);font:var(--fs-read)/1.4 var(--f-code)}
+#reviewAnswer:read-only{color:var(--muted)}
+
+#reviewPracticeStatus:empty,#reviewPanelStatus:empty,#reviewPracticeLink[hidden],#pane-practice.kbd .review-note{display:none}
+#run[data-mode="review"] .run-tip{color:var(--ink-2);margin:0}
+#run[data-mode="review"] .run-b{gap:12px}

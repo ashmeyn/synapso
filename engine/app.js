@@ -197,7 +197,7 @@ function sameKind(v, d){ if(d==null) return v; if(Array.isArray(d)) return Array
   if(typeof d==="object") return v && typeof v==="object" && !Array.isArray(v) ? v : d; return typeof v===typeof d ? v : d; }
 const store = {
   get(k,d){ try{ const v = localStorage.getItem(k); return v==null ? d : sameKind(JSON.parse(v), d); }catch(e){ return d; } },
-  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ saveFailed(k); } if(k.indexOf("pm.")===0){ askPersist(); progDirty=true; } }
+  set(k,v){ let saved=true; try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ saved=false; saveFailed(k); } if(k.indexOf("pm.")===0){ askPersist(); progDirty=true; } return saved; }
 };
 /* the browser refused to write (quota, private mode, blocked storage): say it once instead of losing grades silently (bug 3) */
 let saveWarned=false;
@@ -362,23 +362,80 @@ function strHash(s){ let h=5381; s=String(s); for(let i=0;i<s.length;i++) h=((h<
 function backAll(){ const m=store.get("pm.back",{}), o={}; Object.keys(m).forEach(k=>{ const e=m[k]; if(e && typeof e==="object" && !Array.isArray(e)) o[k]=e; }); return o; }   /* entries that are not records are dropped */
 function backSave(all){ const now=Date.now(); let ks=Object.keys(all).filter(k=>!all[k].done || now-all[k].done<30*DAY);
   if(ks.length>300) ks=ks.sort((a,b)=>(all[b].at||0)-(all[a].at||0)).slice(0,300);
-  const out={}; ks.forEach(k=>out[k]=all[k]); store.set("pm.back", out); }
+  const out={}; ks.forEach(k=>out[k]=all[k]); return store.set("pm.back", out); }
 function backKey(k, t, ref){ return k+":"+t+":"+ref; }
-function backFail(k, t, ref, eq, q, a){ const all=backAll(), key=backKey(k,t,ref), now=Date.now(), old=all[key]||{};
-  const e={t, k, ref, eq:String(eq||old.eq||"").slice(0,400), at:now, ok:0, next:addDays(now, BACK_DAYS[0])};
+function backFail(k, t, ref, eq, q, a){ const all=backAll(), same=k==="b" && SynReview.latestBack(all).get(SynReview.idOf({k,t,ref}));
+  const key=same?same.key:backKey(k,t,ref), now=Date.now(), old=all[key]||{};
+  const e={t:same?same.t:t, k, ref, eq:String(eq||old.eq||"").slice(0,400), at:now, ok:0, next:addDays(now, BACK_DAYS[0])};
   if(k==="q"){ e.q=String(q!=null?q:old.q||"").slice(0,400); e.a=String(a!=null?a:old.a||"").slice(0,1200); }
-  all[key]=e; backSave(all); return key; }
+  all[key]=e; return backSave(all) ? key : null; }
 /* a «вспомнил» counts only on the day the item is due (a quick re-try right after the miss does not close it) */
 function backPass(key){ const all=backAll(), e=all[key], now=Date.now(); if(!e || e.done || e.next>now) return false;
   e.ok=(e.ok||0)+1; if(e.ok>=BACK_DAYS.length) e.done=now; else e.next=Math.max(addDays(e.at, BACK_DAYS[e.ok]), addDays(now,1));
-  backSave(all); fxLog("BACK", e.done ? "ОШИБКА ЗАКРЫТА · ВСПОМНИЛ ДВАЖДЫ" : "ОШИБКА ВЕРНЁТСЯ ЕЩЁ РАЗ"); return true; }
-function backDueList(){ const now=Date.now(); return Object.entries(backAll()).filter(([k,e])=>!e.done && e.next<=now && DATA.content[e.t]).sort((a,b)=>a[1].next-b[1].next); }
+  if(!backSave(all)) return false;
+  fxLog("BACK", e.done ? "ОШИБКА ЗАКРЫТА · ВСПОМНИЛ ДВАЖДЫ" : "ОШИБКА ВЕРНЁТСЯ ЕЩЁ РАЗ"); return true; }
+function backDueList(){ const now=Date.now(), all=backAll(), stable=SynReview.latestBack(all, e=>!!DATA.content[e.t]);
+  return Object.entries(all).filter(([k,e])=>!e.done && e.next<=now && DATA.content[e.t] && (e.k!=="b" || stable.get(SynReview.idOf(e))?.key===k)).sort((a,b)=>a[1].next-b[1].next); }
 function backFor(t, eq){ let best=null; Object.values(backAll()).forEach(e=>{ if(e.t===t && e.eq===eq && (!best || e.at>best.at)) best=e; }); return best; }
 function backLabel(e){
   if(!e) return "";
   if(e.done) return "ЗАКРЫТА · ВСПОМНИЛ 2 РАЗА ПОДРЯД";
   const d=daysTo(e.next), when = d<=0 ? "СЕГОДНЯ В РАНЕ" : d===1 ? "ЗАВТРА" : "ЧЕРЕЗ "+d+" "+plural(d,["ДЕНЬ","ДНЯ","ДНЕЙ"]);
   return "ВЕРНЁТСЯ "+when+" · "+(e.ok||0)+" / "+BACK_DAYS.length; }
+/* One manual view over old practice misses plus new on-device plans/drafts.
+   The new data do not enter the progress export/Gist, and no existing grade is migrated. */
+const REVIEW_KEY="pm.reviewPractice";
+let reviewLast="";
+function reviewLocal(){ return SynReview.read(store.get(REVIEW_KEY, {})); }
+function saveReviewLocal(local){
+  try{ localStorage.setItem(REVIEW_KEY,JSON.stringify(local)); askPersist(); return true; }
+  catch(e){ saveFailed(REVIEW_KEY); return false; }
+}
+function reviewAvailable(e){
+  const c=DATA.content[e.t]; return !!c && (e.k==="s" ? c.steps.some(x=>x.id===e.ref) :
+    e.k==="b" && DATA.bank.some(x=>x.id===e.ref));
+}
+function practiceReviewRows(){ return SynReview.rows(backAll(),reviewLocal(),reviewAvailable); }
+function reviewWhen(ts){
+  const d=daysTo(ts);
+  return d<=0 ? "Можно сейчас" : (d===1 ? "На завтра" : "На "+fmtDate(ts))+" · можно открыть раньше";
+}
+function paintReviewBtn(){
+  const b=$("reviewBtn"); if(!b) return;
+  const n=practiceReviewRows().length;
+  b.textContent="Перепроверка"+(n ? " · "+n : "");
+}
+function reviewPlan(item,reason,now=Date.now()){
+  const {k,t,ref}=item;
+  return {k,t,ref,reason,at:now,next:addDays(now,SynReview.delay(reason))};
+}
+function noteReviewAid(id) {
+  const local=reviewLocal();
+  if(!local.aided[id]){ local.aided[id]=true; saveReviewLocal(local); }
+}
+function recordPracticeReview(item, eq, grade, helped) {
+  const id=SynReview.idOf(item), reason=SynReview.gradeReason(grade, helped);
+  if(!id || !reason) return;
+  const local=reviewLocal(), old=SynReview.latestBack(backAll(),reviewAvailable).get(id);
+  const recentMiss=old && !old.done, hadAid=!!local.aided[id];
+  let wrote=true, localChanged=hadAid;
+  delete local.aided[id];
+  if(grade==="no"){
+    wrote=!!backFail(item.k,item.t,item.ref,eq);
+    if(wrote && local.plans[id]){ delete local.plans[id]; localChanged=true; }
+  } else if(recentMiss) {
+    // The existing day 1/day 3 cadence remains authoritative for misses.
+    // Assistance is not a successful spaced recall.
+    if(grade==="ok" && !helped && old.next<=Date.now()) wrote=backPass(old.key);
+  } else {
+    local.plans[id]=reviewPlan(item,reason); localChanged=true;
+  }
+  if(localChanged && !saveReviewLocal(local)) wrote=false;
+  const row=practiceReviewRows().find(x=>x.id===id);
+  reviewLast=!wrote ? "Не удалось сохранить перепроверку." : row ?
+    "Предыдущее задание в перепроверке. "+reviewWhen(row.next)+"." : "Перепроверка задания завершена.";
+  paintReviewBtn();
+}
 const stepEq = s => short(s.title)+": "+s.prompt;
 const bankEq = s => s.title+": "+s.prompt;
 const outEq = q => "Выгрузка: "+htmlText(q);
@@ -833,6 +890,7 @@ function refreshRun(){
   const nd=dueList().length, st=streak(), today=runDays().includes(dayKey());
   $("runBtn").innerHTML = `⚡ РАН · 5 МИН${nd?` <small>· ${nd} ${nd===1?"ПОВТОР":nd<5?"ПОВТОРА":"ПОВТОРОВ"}</small>`:today?" <small>· ✓ СЕГОДНЯ</small>":""}`;
   $("streak").innerHTML = st ? `СЕРИЯ <b>${st}</b> ${st===1?"ДЕНЬ":st<5?"ДНЯ":"ДНЕЙ"}${today?"":" · СЕГОДНЯ ЕЩЁ НЕ БЫЛО"}` : "СЕРИЯ <b>0</b> · НАЧНИ С РАНА";
+  paintReviewBtn();
 }
 function renderStages(){
   const el=$("stages"); if(!el) return; const here=stageOfB(topics[curIdx].b);
@@ -869,7 +927,7 @@ function plistBuild(){
   plEl.innerHTML=`<div class="pl-top"><div class="prefs-row"><button type="button" class="learn-link" data-learn="start">Swift с нуля</button><button type="button" class="prefs-entry" id="prefsList" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button></div><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
   mainEl.appendChild(plEl);
   study.refresh();
-  const acts=$("plActs"); ["runBtn","mixBtn","srchBtn"].forEach(id=>{ const b=$(id); if(b) acts.appendChild(b); });
+  const acts=$("plActs"); ["runBtn","mixBtn","reviewBtn","srchBtn"].forEach(id=>{ const b=$(id); if(b) acts.appendChild(b); });
   const sk=$("streak"); if(sk) $("plProg").before(sk);   /* phone: the streak lives in the list header, not in the ≡ menu */
   const tc=$("tab-cheat"); if(tc){ tc.textContent="Шпарг."; tc.setAttribute("aria-label","Шпаргалка"); }
   plEl.addEventListener("click",e=>{
@@ -1573,6 +1631,7 @@ function strictOn(){ return store.get("pm.strict", false)===true; }
 function strictLocked(){ const ta=$("ans"), kb=$("showKey");
   return strictOn() && mode==="topic" && activeTab==="practice" && !!ta && !!kb && !kb.dataset.open && (ta.value.trim().length>0 || practiceRecall); }
 function strictSync(){ const on=strictLocked();
+  if($("reviewPracticeLink")) $("reviewPracticeLink").hidden=on;
   if($("learnHint")) $("learnHint").hidden=strictOn() || !!$("showKey").dataset.open;
   if($("learnPrecheck")) $("learnPrecheck").hidden=strictOn() || !!$("showKey").dataset.open;
   ["theory","cheat"].forEach(n=>{ const b=$("tab-"+n); if(b){ b.classList.toggle("locked", on); on ? b.setAttribute("aria-disabled","true") : b.removeAttribute("aria-disabled"); } });
@@ -1734,6 +1793,10 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const bst = inBank ? bankStat(s.id) : null;
   // Ordinary repeats may use the same local exercise. Blind recall and strict mode still hide assistance.
   const precheckMode = t.id==="opt" && !blind && s.optionalFollowup && (s.check?.outs ? "predict" : "code");
+  const reviewItem={k:inBank?"b":"s",t:t.id,ref:s.id}, reviewId=SynReview.idOf(reviewItem);
+  const reviewRow=practiceReviewRows().find(x=>x.id===reviewId);
+  let helpedThisAttempt=reviewLocal().aided[reviewId]===true;
+  const recordAid=()=>{ helpedThisAttempt=true; noteReviewAid(reviewId); };
   pane.innerHTML = `<div class="ladder">${ladder}</div><button type="button" class="prefs-entry prefs-ed" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
@@ -1758,6 +1821,8 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
           <button type="button" class="textbtn dunno" id="dunno">НЕ ЗНАЮ — ПОКАЖИ</button>
           <span class="gate" id="gate">${practiceGate(saved)}</span>
         </div>
+      <div class="review-note"><button type="button" class="textbtn" id="reviewPracticeLink" aria-haspopup="dialog">Перепроверка</button>
+        <span id="reviewPracticeStatus" role="status">${esc(reviewRow ? "Это задание уже в перепроверке. "+reviewWhen(reviewRow.next)+"." : reviewLast)}</span></div>
       </div>
       <div id="keyBox"></div>
     </div>
@@ -1772,6 +1837,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   }
   const ta=$("ans"), kb=$("showKey"), gate=$("gate");
   const hint=$("learnHint"), status=$("learnStatus");
+  $("reviewPracticeLink").onclick=e=>openReviewQueue(e.currentTarget);
   function studyStatus(){
     status.textContent = study.marks()["solo."+t.id] ? "Применил сам ✓ · самооценка" :
       inBank ? (study.fresh(s.id, bst) ? "Новая · попробуй без помощи" : "Тренировка с разбором") : "";
@@ -1787,13 +1853,13 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     precheck.onclick=()=>{
       if(strictOn() || kb.dataset.open) return;
       study.precheck(s, precheckMode, ta.value,
-        ()=>{ if(inBank) study.record("seen."+s.id); studyStatus(); },
+        ()=>{ recordAid(); if(inBank) study.record("seen."+s.id); studyStatus(); },
         answer=>{ ta.value=answer; ta.dispatchEvent(new Event("input", {bubbles:true})); });
     };
   }
   if(hint){
     hint.hidden=strictOn();
-    hint.onclick=()=>{ study.hint(t, s, inBank, stepIdx); studyStatus(); };
+    hint.onclick=()=>{ if(strictOn()) return; study.hint(t, s, inBank, stepIdx); recordAid(); studyStatus(); };
   }
   let independent=false;
   pane.classList.remove("typing"); nextPrompt(pane);
@@ -1882,11 +1948,17 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
       : `<div class="assess"><span class="q">${pts?"Сверь по пунктам":"Сверь с ключом"}: насколько ты вспомнил это сам?</span>
         <button type="button" class="cta" id="okBtn">ВСПОМНИЛ</button>
         <button type="button" class="ghostbtn" id="partBtn">ЧАСТИЧНО</button>
-        <button type="button" class="ghostbtn" id="noBtn">НЕТ</button></div>`));
+        <button type="button" class="ghostbtn" id="noBtn">НЕТ</button></div>
+        ${helpedThisAttempt?'<p class="review-note">В этой попытке открывалась подсказка или проверка.</p>':''}
+        <label class="review-aid"><input type="checkbox" id="reviewAid"> Я опирался на подсказку, прошлый ответ или ключ</label>`));
     kb.disabled=true; gate.textContent="";
     fitCode(); typeSeq([{el:keyTerm.querySelector(".term-b"), cps:420}]);
     if(isNext()) nextKeyed(ta);
     if($("prevBtn")) $("prevBtn").addEventListener("click",()=>{ $("prevBox").innerHTML=terminal(prevAns, "Прошлый ответ", "до этого повтора", {plain:oral || proseCode(prevAns)}); $("prevBtn").hidden=true; });
+    if(inBank && $("reviewAid")) $("reviewAid").onchange=e=>{
+      status.textContent=e.currentTarget.checked ? "Самооценка с опорой на подсказку или ключ" :
+        independent ? "Без помощи · оцени попытку по ключу" : "Тренировка с разбором";
+    };
     if(dunno){ const res=mark("no", false, true); if(res==="check") return;
       $("nextBtn").addEventListener("click",()=>{ if(inBank){ store.set(ansKey, ""); bankIdx=pickBank(t.id, s.id); } else if(stepIdx<steps.length-1) stepIdx++; renderPractice(); startTyping("practice"); }); return; }
     $("okBtn").addEventListener("click",()=>mark("ok")); $("partBtn").addEventListener("click",()=>mark("part")); $("noBtn").addEventListener("click",()=>mark("no"));
@@ -1898,11 +1970,15 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     if(chk && !silent && !stay && (!chk.open() || (v==="ok" && chk.blocked()))) return;   /* автопроверка: a closed grade stays closed however it was pressed */
     if(chk && !silent && !stay){ ackLog(t.id, s.id, chk, v, ta.value); chk=null; }
     if(pendingRun===dayKey()){ pendingRun=null; finishRunDay(); }
+    const helped=helpedThisAttempt || $("reviewAid")?.checked===true;
+    if(!silent){
+      recordPracticeReview(reviewItem,inBank?bankEq(s):stepEq(s),v,helped);
+      const note=$("reviewPracticeStatus"); if(note) note.textContent=reviewLast;
+    }
     if(inBank){
-      if(v==="ok" && independent && !stay && !silent) study.record("solo."+t.id);
+      if(v==="ok" && independent && !helped && !stay && !silent) study.record("solo."+t.id);
       fxLog(v==="ok"?"OK":"FAIL", "BANK://"+s.id.toUpperCase()+(v==="ok"?" · РЕШЕНО":" · В ЖУРНАЛ")); const st=bankStat(s.id); st[v==="ok"?"ok":"no"]++; st.last=Date.now(); store.set("pm.bank."+s.id, st);
       if(v==="ok"){ burst(current, 12); sfx.ok(); } else { sfx.no(); } if(v!=="ok") logErr(t.id, s.title+": "+s.prompt, v==="part" ? "Банк задач: частично — сверить с ключом." : "Банк задач: не вышло — разобрать по ключу.");
-      if(v==="no") backFail("b", t.id, s.id, bankEq(s)); else if(v==="ok") backPass(backKey("b", t.id, s.id));
       if(stay) return;
       store.set(ansKey, ""); bankIdx=pickBank(t.id, s.id); renderPractice(); startTyping("practice"); return;
     }
@@ -1911,7 +1987,6 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
       const r=document.querySelector('.rung[data-step="'+stepIdx+'"]'); if(r){ r.classList.toggle("ok",v==="ok"); r.classList.toggle("no",v==="no"); }
       return; }
     const gr=gradesOf(t.id); gr[s.id]=v; store.set("pm.grade."+t.id, gr);
-    if(v==="no") backFail("s", t.id, s.id, stepEq(s)); else if(v==="ok") backPass(backKey("s", t.id, s.id));   /* «нет» comes back in the run on day 1 and 3 */
     if(s.id==="s7"){ const r0=recallOf(t.id)||{}; store.set("pm.recall."+t.id, {at:Date.now(), v, pass: v==="ok" ? (r0.pass||Date.now()) : (r0.pass||0)}); }
     if(blind || redo){ if(v==="ok" && ta.value.trim()) store.set("pm.ans."+t.id+"."+s.id, ta.value); store.set(ansKey, ""); }
     if(t.due && s.id==="s7") srsGrade(t.id, v);
@@ -2123,11 +2198,128 @@ function renderItemCard(c){
 }
 const RUN_KIND={review:"ПОВТОР · ТЕМА ПРОСИТ ВСПОМНИТЬ", recall:"ВСПОМНИ ИЗ ПРОЙДЕННОГО", warm:"РАЗМИНКА · УГАДАЙ ДО ТЕОРИИ", step:"СЛЕДУЮЩАЯ СТУПЕНЬ"};
 let pendingRun=null;
-let runMode="run";
-function setRunMode(m){ runMode=m; $("runTitle").innerHTML = m==="mix" ? "<i></i>MIX.EXE · ТРЕНИРОВКА" : "<i></i>RUN.EXE · 5 МИН"; $("run").setAttribute("aria-label", m==="mix" ? "Смешанная тренировка" : "Ран 5 минут"); }
+let runMode="run", reviewReturn=null;
+function setRunMode(m){
+  runMode=m; $("run").dataset.mode=m;
+  $("runTitle").innerHTML="<i></i>"+(m==="review"?"Перепроверка":m==="mix"?"MIX.EXE · ТРЕНИРОВКА":"RUN.EXE · 5 МИН");
+  $("run").setAttribute("aria-label", m==="review"?"Перепроверка":m==="mix"?"Смешанная тренировка":"Ран 5 минут");
+}
+function openReviewQueue(trigger){
+  if(strictLocked()) return; // Do not open an alternate key inside a locked attempt.
+  reviewReturn=trigger;
+  setRunMode("review"); $("run").hidden=false; hideTip(); exitKb(); stopTyping();
+  renderReviewList();
+  $("runClose").focus();
+}
+function renderReviewList(message=""){
+  const list=practiceReviewRows(), body=$("runBody");
+  $("runStep").textContent=list.length ? String(list.length) : "";
+  $("runBar").style.width="0";
+  body.innerHTML=`<h2 class="run-q" id="reviewListTitle" tabindex="-1">${list.length?"Что стоит повторить":"Пока нечего перепроверять"}</h2>
+    <p class="run-tip" id="reviewPanelStatus" role="status">${esc(message)}</p>
+    <p class="run-tip">${list.length?"Это те же задания. Можно открыть раньше рекомендованной даты. Отметки Практики не меняются.":
+      "После самооценки в Практике здесь появятся задания на повтор и закрепление."}</p>
+    ${list.length?'<ul class="review-list">'+list.map(e=>{ const v=itemView(e), t=topics[idIndex[e.t]];
+      return `<li data-review-item="${esc(e.id)}"><span><strong>${v.h}</strong><small>${esc(t.title)} · ${esc(SynReview.labels[e.reason])}</small><small>${esc(reviewWhen(e.next))}</small></span><button type="button" class="ghostbtn" data-review-open="${esc(e.id)}" aria-label="Повторить: ${v.h}">Открыть</button></li>`;
+    }).join("")+'</ul>':""}`;
+  body.querySelectorAll("[data-review-open]").forEach(b=>b.onclick=()=>{
+    const row=practiceReviewRows().find(x=>x.id===b.dataset.reviewOpen);
+    if(row) renderReviewTask(row); else renderReviewList("Задание уже снято с повтора.");
+  });
+}
+function finishPracticeReview(id, grade, helped){
+  const row=practiceReviewRows().find(x=>x.id===id), local=reviewLocal(), now=Date.now();
+  if(!row) return {saved:true,message:"Задание больше не в очереди."};
+  const reason=SynReview.gradeReason(grade, helped);
+  const completed=reason==="reinforce", due=row.next<=now;
+  let queueSaved=true;
+  if(row.source==="back"){
+    if(completed && due) queueSaved=backPass(row.key);
+    else if(!completed) queueSaved=!!backFail(row.k,row.t,row.ref,itemView(row).eq);
+  } else if(!completed) local.plans[id]=reviewPlan(row,reason,now);
+  else if(due) delete local.plans[id];
+  if(!queueSaved) return {saved:false};
+  delete local.drafts[id];
+  if(!saveReviewLocal(local)) return {saved:false};
+  paintReviewBtn();
+  const next=practiceReviewRows().find(x=>x.id===id);
+  return {saved:true,message:completed && !due ? "Попробовал раньше. Дата следующего повтора не изменилась." :
+    next ? "Перепроверка записана. "+reviewWhen(next.next)+". Отметка Практики не менялась." :
+    "Перепроверка завершена. Отметка Практики не менялась."};
+}
+function renderReviewTask(row) {
+  const view=itemView(row), body=$("runBody"), local=reviewLocal();
+  $("runStep").textContent="Повтор";
+  body.innerHTML=`<div class="run-topic">${esc(topics[idIndex[row.t]].title)} · ${view.label}</div>
+    <h3 class="run-q" tabindex="-1" id="reviewQuestion">${view.h}</h3>
+    <div class="run-a">${esc(view.p)}</div>
+    ${view.code?terminal(view.code,"Задача","",{plain:view.oral||proseCode(view.code)}):""}
+    <p class="run-tip">Ответь по памяти, затем сверься с ключом. Здесь нет автоматической оценки.</p>
+    <label for="reviewAnswer">Твой черновик</label>
+    <textarea id="reviewAnswer" maxlength="4000" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <p class="run-tip" role="status" id="reviewDraftStatus">Черновик только на этом устройстве.</p>
+    <div class="run-ans" id="reviewKey" hidden></div>
+    <div class="run-acts" id="reviewActions">
+      <button type="button" class="cta" id="reviewShow">Свериться с ключом</button>
+      <button type="button" class="ghostbtn" id="reviewDunno">Не знаю · показать</button>
+      <button type="button" class="textbtn" id="reviewListBack">К списку</button>
+    </div>`;
+  const field=$("reviewAnswer"), show=$("reviewShow"), note=$("reviewDraftStatus");
+  const back=()=>{ renderReviewList(); $("reviewListTitle").focus(); };
+  field.value=local.drafts[row.id]||"";
+  show.disabled=!field.value.trim();
+  let wrote=true, opened=false, scored=false;
+  field.addEventListener("input",()=>{
+    if(opened) return;
+    const current=reviewLocal();
+    if(field.value) current.drafts[row.id]=field.value; else delete current.drafts[row.id];
+    wrote=saveReviewLocal(current);
+    note.textContent=wrote?"Черновик сохранён на этом устройстве.":"Черновик не сохранился. Скопируй ответ, прежде чем закрыть.";
+    show.disabled=!field.value.trim();
+  });
+  const grade=(value, helped)=>{
+    if(scored) return;
+    if(!wrote){ note.textContent="Черновик не сохранился. Оставь его открытым или скопируй текст."; return; }
+    const result=finishPracticeReview(row.id,value,helped);
+    if(!result.saved){ note.textContent="Не удалось записать перепроверку. Твой черновик остался в поле."; return; }
+    scored=true; renderReviewList(result.message); $("reviewListTitle").focus();
+  };
+  function reveal(dunno){
+    if(opened || (!dunno&&!field.value.trim())) return;
+    if(!wrote){ note.textContent="Черновик не сохранился. Скопируй ответ перед сверкой."; return; }
+    let recorded=null;
+    if(dunno) {
+      recorded=finishPracticeReview(row.id,"no",false);
+      if(!recorded.saved){ note.textContent="Не удалось поставить задание на повтор."; return; }
+      scored=true;
+    }
+    opened=true; field.readOnly=true;
+    $("reviewKey").innerHTML=itemAnswer(view); $("reviewKey").hidden=false;
+    $("reviewActions").innerHTML=dunno ? '<button type="button" class="cta" id="reviewListBack">К списку</button>' :
+      '<button type="button" class="cta" id="reviewOk">Вспомнил</button><button type="button" class="ghostbtn" id="reviewPart">Частично</button><button type="button" class="ghostbtn" id="reviewNo">Нет</button><button type="button" class="textbtn" id="reviewListBack">К списку</button>';
+    if(dunno) note.textContent=recorded.message;
+    else {
+      note.textContent="Ключ открыт для сверки. Отметку Практики это не меняет.";
+      $("reviewKey").insertAdjacentHTML("beforeend",'<label class="review-aid"><input type="checkbox" id="reviewKeyAid"> Я опирался на ключ</label>');
+      $("reviewOk").onclick=()=>grade("ok",$("reviewKeyAid").checked);
+      $("reviewPart").onclick=()=>grade("part",false);
+      $("reviewNo").onclick=()=>grade("no",false);
+    }
+    $("reviewListBack").onclick=back;
+    (dunno?$("reviewListBack"):$("reviewOk")).focus();
+  }
+  show.onclick=()=>reveal(false);
+  $("reviewDunno").onclick=()=>reveal(true);
+  $("reviewListBack").onclick=back;
+  $("reviewQuestion").focus();
+}
 function openRun(){ setRunMode("run"); runCards=buildRun(); runIdx=0; runRes=[]; $("run").hidden=false; hideTip(); renderRun(); }
 function openMix(){ setRunMode("mix"); runCards=buildMix(); runIdx=0; runRes=[]; $("run").hidden=false; hideTip(); renderRun(); }
-function closeRun(){ $("run").hidden=true; stopTyping(); }
+function closeRun(){
+  $("run").hidden=true; stopTyping();
+  if(runMode==="review" && reviewReturn?.isConnected) reviewReturn.focus();
+  reviewReturn=null;
+}
 function finishRunDay(){ fxLog("RUN","СЕРИЯ ОБНОВЛЕНА"); const days=runDays(), k=dayKey(); if(!days.includes(k)){ days.push(k); store.set("pm.runs", days.slice(-120)); } refreshRun(); }
 function renderRun(){
   const body=$("runBody"), n=runCards.length; $("runBar").style.width=(n?Math.min(runIdx,n)/n*100:0)+"%";
@@ -2176,6 +2368,16 @@ function renderRun(){
 }
 $("runBtn").addEventListener("click",openRun);
 $("mixBtn").addEventListener("click",openMix);
+$("reviewBtn").addEventListener("click",e=>openReviewQueue(e.currentTarget));
+$("run").addEventListener("keydown",e=>{
+  if(runMode!=="review" || e.key!=="Tab") return;
+  const items=[...$("run").querySelectorAll('button:not([disabled]),textarea,input:not([disabled])')].filter(el=>el.getClientRects().length);
+  if(!items.length) return;
+  const i=items.indexOf(document.activeElement);
+  if(i<0 || (e.shiftKey?i===0:i===items.length-1)){
+    e.preventDefault(); items[e.shiftKey?items.length-1:0].focus();
+  }
+});
 $("runClose").addEventListener("click",closeRun);
 $("run").addEventListener("click",e=>{ if(e.target.id==="run") closeRun(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("settings").open && !$("run").hidden){ e.stopImmediatePropagation(); closeRun(); } }, true);
@@ -2492,7 +2694,7 @@ $("sfxBtn").addEventListener("click",()=>{ sfx.toggle(); sfxLabel(); }); sfxLabe
 $("importBtn").addEventListener("click",()=>$("importFile").click());
 SynSettings.install(sfx,sfxLabel);
 /* ---------- safe import: validate -> confirm -> write before delete -> rollback on failure ---------- */
-const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft"]);
+const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft",REVIEW_KEY]);
 let lastSnapshot=null;
 function progressKeys(){ const r=[]; try{ for(let k=0;k<localStorage.length;k++){ const key=localStorage.key(k); if(key && key.startsWith("pm.") && !DEVICE_KEYS.has(key)) r.push(key); } }catch(e){} return r; }
 function takeSnapshot(){ const o={}; progressKeys().forEach(k=>{ try{ o[k]=localStorage.getItem(k); }catch(e){} }); return o; }

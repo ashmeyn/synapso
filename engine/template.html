@@ -44,7 +44,7 @@ __INLINE:theme-next.css__</style>
     <div id="brain" class="noanim" role="region" aria-label="Карта знаний: 60 тем в 8 ветках">
       <canvas id="c"></canvas>
       <div class="overlay" id="overlay">
-        <div class="stagehead"><span>КАРТА ЗНАНИЙ · <b id="stCount">0</b> / <span class="tTot">60</span> · <span class="kbd">CTRL K</span> ПОИСК</span><span class="sh-r"><button type="button" class="srchBtn" id="srchBtn">ПОИСК</button><button type="button" class="runBtn" id="runBtn"></button><button type="button" class="mixBtn" id="mixBtn" aria-label="Смешанная тренировка">⇄ ТРЕНИРОВКА</button><button type="button" class="contBtn" id="contBtn"></button></span></div>
+        <div class="stagehead"><span>КАРТА ЗНАНИЙ · <b id="stCount">0</b> / <span class="tTot">60</span> · <span class="kbd">CTRL K</span> ПОИСК</span><span class="sh-r"><button type="button" class="srchBtn" id="srchBtn">ПОИСК</button><button type="button" class="runBtn" id="runBtn"></button><button type="button" class="mixBtn" id="mixBtn" aria-label="Смешанная тренировка">⇄ ТРЕНИРОВКА</button><button type="button" class="mixBtn reviewBtn" id="reviewBtn" aria-haspopup="dialog">Перепроверка</button><button type="button" class="contBtn" id="contBtn"></button></span></div>
         <div class="stages" id="stages" aria-label="Этапы"></div>
         <svg class="route" id="route" aria-hidden="true"><polyline id="rDone" points=""/><polyline id="rNext" points=""/></svg>
         <div class="marker" id="marker"></div>
@@ -181,6 +181,7 @@ __INLINE:theme-next.css__</style>
 <script>__INLINE:vendor/ShaderPass.js__</script>
 <script>__INLINE:vendor/UnrealBloomPass.js__</script>
 <script>__INLINE:assessment.js__</script>
+<script>__INLINE:review.js__</script>
 <script>__INLINE:fundamentals.js__</script>
 <script>__INLINE:check.js__</script>
 <script>__INLINE:study-state.js__</script>
