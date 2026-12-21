@@ -44,8 +44,8 @@ async function scenario(s, b, ui, theme) {
   await s.check(`${tag}: the settings button turns it on and says so`, await ls(page, 'pm.autocheck') === true && /АВТОПРОВЕРКА: ВКЛ/.test(await js(() => document.getElementById('ackBtn').textContent)));
 
   await step('opt', 2, A.ok); c = await card();
-  await s.check(`${tag}: a right answer in other words → «ВЕРНО», all grades open`, c.v === 'ok' && c.n === 1 && /ВЕРНО/.test(c.text) && c.ok === false && c.part === false, c);
-  await s.check(`${tag}: «верно» reminds that the explanation is not judged`, /Пояснение/.test(c.text), c.text);
+  await s.check(`${tag}: a verified written variant is labelled without claiming run, all grades open`, c.v === 'ok' && c.n === 1 && /Совпало с проверенным вариантом/.test(c.text) && /код не запускался/.test(c.text) && c.ok === false && c.part === false, c);
+  await s.check(`${tag}: the static code match reminds that the explanation is not judged`, /Пояснение/.test(c.text), c.text);
   await s.check(`${tag}: the card fits the screen`, (o => o.sw <= o.cw + 1)(await docOverflow(page)) && await js(() => { const r = document.getElementById('ack').getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && r.width > 200; }));
   await press('okBtn'); await page.waitForTimeout(250);
   await s.check(`${tag}: after «верно» the grade is still the learner's press`, ((await ls(page, 'pm.grade.opt')) || {}).s3 === 'ok');

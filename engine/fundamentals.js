@@ -27,10 +27,14 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
       ['draft','why','transfer'].some(part => draftOf(key(item,part)))) ||
       m[finalKey('attempt')] || m[finalKey('skipped')] || ['draft','forecast'].some(part => draftOf(finalKey(part)));
   }
-  // Count what the user typed, not their reasoning. Accept a line ending from an editor, but preserve content.
-  function sameOutput(value, lines) {
-    const actual = value.replace(/\r\n?/g, '\n'), expected = lines.join('\n');
-    return actual === expected || actual === expected + '\n';
+  function forecastMessage(result) {
+    if (result.reason === 'one-extra-blank')
+      return 'В твоём ответе строка ' + result.line + ' лишняя: она пустая. Остальной вывод совпал. Убери её и сравни ещё раз.';
+    if (result.reason === 'line-count')
+      return 'Не совпало число строк. Проверь, не пропустил ли ты строку и нет ли лишней.';
+    if (result.reason === 'line-content')
+      return 'Проверь строку ' + result.line + ' в своём ответе: проследи, что выводит команда на этом шаге.';
+    return 'Не удалось сравнить этот прогноз. Твой ответ остался в поле.';
   }
   function readAttemptKey(button, answerBox, canRead, html) {
     button.onclick = () => {
@@ -125,8 +129,9 @@ function createFundamentals({definition, panel, display, el, action, esc, marks,
       if (!answer.value.trim()) { feedback.textContent='Сначала запиши свой прогноз.'; return; }
       record(attempt);
       keyButton.hidden = false;
-      if (!sameOutput(answer.value,item.practice.output)) {
-        feedback.textContent = 'Этот вывод не совпал. Проследи команды по порядку, затем попробуй ещё раз или сверься с ключом.';
+      const outcome = SynAssessment.assess({kind:'stdout', lines:item.practice.output, policy:'v2Console'}, answer.value);
+      if (outcome.status !== 'matched') {
+        feedback.textContent = forecastMessage(outcome);
         return;
       }
       const saved = record(matched);
