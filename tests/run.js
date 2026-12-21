@@ -5,7 +5,7 @@
 const fs = require('fs');
 const { OUT } = require('./lib');
 
-const SUITES = { learn: './learn', precheck: './precheck', offline: './offline', lint: './lint', check: './check', rubric: './rubric', swift: './swift', autocheck: './autocheck', merge: './merge', robust: './robust', resume: './resume', editor: './editor', fonts: './fonts', perf: './perf', next: './next', recall: './recall', practice: './practice', phone: './phone', desktop: './desktop', honest: './honest', episode: './episode', answers: './answers', roots: './roots', fog: './fog', back: './back', smoke: './smoke' };
+const SUITES = { learn: './learn', precheck: './precheck', offline: './offline', lint: './lint', check: './check', assessment: './assessment', rubric: './rubric', swift: './swift', autocheck: './autocheck', merge: './merge', robust: './robust', resume: './resume', editor: './editor', fonts: './fonts', perf: './perf', next: './next', recall: './recall', practice: './practice', phone: './phone', desktop: './desktop', honest: './honest', episode: './episode', answers: './answers', roots: './roots', fog: './fog', back: './back', smoke: './smoke' };
 
 (async () => {
   SUITES.fundamentals = './fundamentals';

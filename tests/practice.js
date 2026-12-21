@@ -69,7 +69,10 @@ async function run() {
             await s.check(`${L}: keyboard on screen`, inViewport(kbd, VW, VH), kbd);
             await s.check(`${L}: keyboard does not cover the answer`, !overlap(ans, kbd), { ans, kbd });
             const keySel = oral ? '#symbar button[data-s="key"]' : '#skb button[data-k="key"]';
-            if (oral) await page.keyboard.type('Это'); else await typeSkb(page, 'let');
+            const forecast = st.id === 's1';
+            // A forecast can be one character. Here "too early" means no forecast at all;
+            // other steps still guard incomplete code and too-short explanations.
+            if (oral) await page.keyboard.type('Это'); else if (!forecast) await typeSkb(page, 'let');
             // too early: stay in typing mode, the key button says how much is missing
             await page.tap(keySel);
             await page.waitForTimeout(150);
@@ -77,9 +80,10 @@ async function run() {
             await s.check(`${L}: early key keeps typing`, early.kb && !early.open, early);
             await s.check(`${L}: early key says what is missing`, /^ещё \d+/.test(early.txt), early.txt);
             if (oral) await page.keyboard.type(' значение которое может отсутствовать и это видно в типе');
+            else if (forecast) await page.keyboard.type('1');
             else await typeSkb(page, ' value = answer');
             const val = await page.inputValue('#ans');
-            await s.check(`${L}: typed into the field`, oral ? val.split(/\s+/).length >= 6 : val.replace(/\s/g, '').length >= 12, val);
+            await s.check(`${L}: typed into the field`, forecast ? val === '1' : oral ? val.split(/\s+/).length >= 6 : val.replace(/\s/g, '').length >= 12, val);
             await page.waitForTimeout(1700);   // the «ещё N» label returns to «Ключ»
             await page.tap(keySel);
             await page.waitForSelector('#okBtn', { timeout: 3000 }).catch(() => {});
@@ -91,6 +95,8 @@ async function run() {
               const r = await rectOf(page, b);
               await s.check(`${L}: grade ${b} reachable`, inViewport(r, VW, VH) && r.h >= 36, r);
             }
+            if (forecast) await s.check(L + ': viewing the key did not self-grade the short forecast',
+              await page.evaluate(id=>!JSON.parse(localStorage.getItem('pm.grade.'+id)||'{}').s1,tp.id));
             if (k === 0) await s.shot(`${T}-${tp.id}-graded`);
             await page.tap('#okBtn');
             await page.waitForTimeout(300);

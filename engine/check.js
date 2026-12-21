@@ -4,6 +4,7 @@
    Rule of the house: a false "ok" is worse than a false "no". Code gets "ok" only by equalling the key or a verified variant. */
 (function (root) {
   "use strict";
+  const Assessment = typeof module !== "undefined" && module.exports ? require("./assessment.js") : root.SynAssessment;
 
   /* ---------- Swift tokenizer: ids, numbers, strings (one token, interpolation kept verbatim), operators ---------- */
   const OPS3 = ["...", "..<", "===", "!==", "&&=", "||="], OPS2 = ["->", "==", "!=", "<=", ">=", "&&", "||", "??", "+=", "-=", "*=", "/=", "?."];
@@ -360,15 +361,7 @@
      allow CRLF and a single final line terminator. Do not treat prose as stdout or return the key. */
   function checkOutputOnly(answer, check) {
     if (!check || check.self || check.needAll || !Array.isArray(check.outs) || check.outs.length !== 1) return null;
-    const expected = check.outs[0];
-    if (!Array.isArray(expected) || !expected.length || expected.some(line => typeof line !== 'string')) return null;
-    const raw = typeof answer === 'string' ? answer.replace(/\r\n/g, '\n') : '';
-    if (!raw) return { v: 'empty' };
-    const lines = raw.split('\n');
-    if (lines.length === expected.length + 1 && lines[lines.length - 1] === '') lines.pop();
-    if (lines.length !== expected.length) return { v: 'count', count: expected.length };
-    const mismatch = lines.findIndex((line, i) => line !== expected[i]);
-    return mismatch < 0 ? { v: 'ok' } : { v: 'line', line: mismatch + 1 };
+    return Assessment?.optionalOutput(answer, check.outs[0]) ?? null;
   }
 
   /* ---------- the cascade: four verdicts ----------

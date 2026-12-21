@@ -1591,25 +1591,26 @@ function studyCheckLabel(){
 }
 function ackOn(){ return store.get("pm.autocheck", false)===true; }
 const ACK_NAME={ok:"ВЕРНО", no:"НЕВЕРНО", check:"ПРОВЕРЬ", unsure:"НЕ УВЕРЕН"};
-function ackSub(res, kind){
-  if(res.v==="ok") return kind==="predict" ? "проверены строки вывода" : "совпало с ключом или проверенным вариантом";
-  if(res.v==="no") return kind==="predict" ? "вывод другой" : "сайт узнал известную ошибку";
+function ackSub(res, kind, presentation){
+  if(res.v==="ok") return kind==="predict" ? presentation.scope : "сверено с ключом или вариантом; код не запускался";
+  if(res.v==="no") return kind==="predict" ? presentation.mismatch : "сайт узнал известную ошибку";
   if(res.v==="check") return kind==="oral" ? "мыслей ключа в твоём тексте: "+(res.points||[]).filter(p=>p.found).length+" из "+(res.points||[]).length+" — про остальные сайт спрашивает, ты мог сказать иначе" : res.why==="near" ? "сайт не уверен — ответь на вопрос" : "этого сайт не нашёл в твоём ответе — возможно, ты записал иначе";
   return res.why==="oral-all" ? "все мысли ключа нашлись в твоём тексте — смысл сверь сам" : "сайт не смог оценить — сверь с ключом сам";
 }
 /* mounts the verdict card at the top of #keyBox and takes over the grade buttons; returns the state mark() consults */
-function ackMount(task, answer){
+function ackMount(task, answer, forecastId){
   if(!ackOn() || !task || !task.check || typeof SynCheck==="undefined") return null;
   const box=$("keyBox"), okB=$("okBtn"), partB=$("partBtn"), noB=$("noBtn"); if(!box || !okB || !partB || !noB) return null;
   let res=null; try{ res=study.pilotVerdict(task, answer) || SynCheck.verdict(answer, task); }catch(e){ res=null; }
   if(!res || !ACK_NAME[res.v]) return null;
   const kind=SynCheck.kindOf(task.check), qs=res.qs||[], st={res, kind, q:qs.map(()=>""), disp:false};
+  const presentation=SynAssessment.forecastPresentation(forecastId);
   st.open=()=>res.v!=="check" || st.q.every(a=>a);
   st.blocked=()=>res.v==="no" ? !st.disp : res.v==="check" ? st.q.some((a,i)=>a===qs[i].bad) : false;
-  const title=res.v!=="ok" ? ACK_NAME[res.v] : kind==="predict" ? "Вывод совпал" :
-    task.optionalFollowup && kind==="code" ? "Совпало с проверенным вариантом" : ACK_NAME.ok;
+  const title=res.v!=="ok" ? ACK_NAME[res.v] : kind==="predict" ? presentation.matched :
+    kind==="code" ? "Совпало с проверенным вариантом" : ACK_NAME.ok;
   const html=`<div class="ack ack-${res.v}" id="ack" role="status" data-v="${res.v}" data-why="${esc(res.why||"")}">
-    <div class="ack-h"><b>${title}</b><span>${esc(ackSub(res, kind))}</span></div>
+    <div class="ack-h"><b>${title}</b><span>${esc(ackSub(res, kind, presentation))}</span></div>
     ${(res.msgs||[]).length ? `<ul class="ack-m">${res.msgs.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>` : ""}
     ${qs.map((q,i)=>`<div class="ack-q" data-q="${i}"><p>${esc(q.q)}</p><div class="ack-a"><button type="button" data-a="yes" aria-pressed="false">ДА</button><button type="button" data-a="no" aria-pressed="false">НЕТ</button></div><p class="ack-why" hidden>${esc(q.why||"")}</p></div>`).join("")}
     ${res.v==="ok" && kind!=="oral" ? `<div class="ack-f">Пояснение «почему» сайт не проверяет — сверь его с ключом сам.</div>` : ""}
@@ -1705,9 +1706,14 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const rec = recallOf(t.id), outP = !!(outOf(t.id)||{}).pass;
   const s7note = !inBank && s.id==="s7" && !blind && rec && rec.pass && !outP && outQs(t.id).length
     ? `<div class="s7note">Ступень 7 по памяти засчитана · для «освоено» осталась Выгрузка <button type="button" class="textbtn" id="s7out">К ВЫГРУЗКЕ ▸</button></div>` : "";
-  // A short prediction such as 65 / 75 must fit without padding. Never consult the typed value to set the threshold.
-  const limit = s.check && s.check.outs ? Math.max(1, Math.min(GATE_CHARS,
+  // Seeing a key after a forecast is self-check, not evidence that the forecast is correct.
+  const forecast = SynAssessment.forecastDraft(s, inBank);
+  const forecastId = inBank ? "bank/"+s.id : "step/"+t.id+"/"+s.id;
+  const presentation = s.check?.outs ? SynAssessment.forecastPresentation(forecastId) : null;
+  const limit = forecast ? 1 : s.check?.outs ? Math.max(1, Math.min(GATE_CHARS,
     ...s.check.outs.map(lines=>lines.join("").replace(/\s/g,"").length))) : GATE_CHARS;
+  const practiceGate = value => forecast && answerLeft(value,oral,limit)>0
+    ? "Сначала запиши свой прогноз." : gateText(value,oral,limit);
   const bst = inBank ? bankStat(s.id) : null;
   // Ordinary repeats may use the same local exercise. Blind recall and strict mode still hide assistance.
   const precheckMode = t.id==="opt" && !blind && s.optionalFollowup && (s.check?.outs ? "predict" : "code");
@@ -1728,12 +1734,12 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
           ${s.check ? '<button id="learnCheck" type="button" class="learn-link" title="Общая настройка. Вердикт появится после открытия ключа."></button>' : ''}
           ${precheckMode ? '<button id="learnPrecheck" type="button" class="learn-link">Проверить без ключа</button>' : ''}
           <small id="learnStatus"></small>
-          ${s.check && s.check.outs ? '<small>Сначала вывод построчно, затем объяснение.</small>' : ''}
+          ${presentation ? '<small>'+esc(presentation.instructions)+'</small>' : ''}
         </div>
         <div class="row-actions">
           <button type="button" class="textbtn" id="showKey" ${answerLeft(saved,oral,limit)?"disabled":""}>ПОКАЗАТЬ КЛЮЧ</button>
           <button type="button" class="textbtn dunno" id="dunno">НЕ ЗНАЮ — ПОКАЖИ</button>
-          <span class="gate" id="gate">${gateText(saved,oral,limit)}</span>
+          <span class="gate" id="gate">${practiceGate(saved)}</span>
         </div>
       </div>
       <div id="keyBox"></div>
@@ -1827,7 +1833,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     bar.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) act(b); });
   })();
   ta.addEventListener("input",()=>{ if(kb.dataset.open) return;   /* after the key nothing is saved: the stored answer is the one given before it */
-    store.set(ansKey, ta.value); kb.disabled=answerLeft(ta.value,oral,limit)>0; gate.textContent=gateText(ta.value,oral,limit); strictSync(); });
+    store.set(ansKey, ta.value); kb.disabled=answerLeft(ta.value,oral,limit)>0; gate.textContent=practiceGate(ta.value); strictSync(); });
   if($("s7out")) $("s7out").addEventListener("click",()=>openOut());
   $("dunno").addEventListener("click",()=>{ if(kb.dataset.open) return; showKeyNow(true); });
   kb.addEventListener("click",()=>{ if(!kb.disabled) showKeyNow(false); });
@@ -1867,7 +1873,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     if(dunno){ const res=mark("no", false, true); if(res==="check") return;
       $("nextBtn").addEventListener("click",()=>{ if(inBank){ store.set(ansKey, ""); bankIdx=pickBank(t.id, s.id); } else if(stepIdx<steps.length-1) stepIdx++; renderPractice(); startTyping("practice"); }); return; }
     $("okBtn").addEventListener("click",()=>mark("ok")); $("partBtn").addEventListener("click",()=>mark("part")); $("noBtn").addEventListener("click",()=>mark("no"));
-    chk=ackMount(s, ta.value); if(chk && isNext()) nextKeyed(ta);
+    chk=ackMount(s, ta.value, forecastId); if(chk && isNext()) nextKeyed(ta);
   }
   /* v: "ok" вспомнил · "part" частично · "no" нет. pm.steps keeps its old ok/no format (part → no), the 3 levels go to pm.grade.<id>.
      stay: record only, keep the key on screen (the «не знаю — покажи» path) */
