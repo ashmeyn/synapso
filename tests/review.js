@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const { Suite, launch, openPage, IPHONE, DIST, OUT, dataFromBuild, docOverflow }=require('./lib');
 const { IDX, phoneUi, desktopUi }=require('./ui');
 const Review=require('../engine/review');
+const REVIEW_STORAGE='syn.reviewPractice.v1';
 const DATA=dataFromBuild(), t0=new Date(2026,11,21,15,0).getTime(), DAY=86400000;
 const read=(page,key)=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)||'{}'),key);
 const loc=(page,id)=>page.locator('#'+id);
@@ -108,7 +109,7 @@ async function practice(s,browser,ui,hash=ui.hash) {
       await practiceKey(page,'Это моя попытка и объяснение причины своими словами.');
       await loc(page,'reviewAid').check(); await click(page,'okBtn');
       await s.check(tag+': declaring help on a fresh bank task records a review, not independent application',
-        (await read(page,'pm.reviewPractice')).plans['b:'+b.id]?.reason==='aided' &&
+        (await read(page,REVIEW_STORAGE)).plans['b:'+b.id]?.reason==='aided' &&
         !(await read(page,'pm.learn'))['solo.opt'] && (await read(page,'pm.bank.'+b.id)).ok===1);
 
       const cross=DATA.bank.find(b=>b.topics.length>1&&b.topics.every(t=>DATA.content[t]));
@@ -121,7 +122,7 @@ async function practice(s,browser,ui,hash=ui.hash) {
         localStorage.setItem('pm.back',JSON.stringify(back));
       },{cross,t0});
     }
-    const model=await read(page,'pm.reviewPractice'), errorStore=await read(page,'pm.back'), oldMarks=await read(page,'pm.grade.opt');
+    const model=await read(page,REVIEW_STORAGE), errorStore=await read(page,'pm.back'), oldMarks=await read(page,'pm.grade.opt');
     await s.check(tag+': no reuses old miss; three distinct local outcomes',errorStore['s:opt:s2']?.ok===0 &&
       model.plans['s:opt:s1']?.reason==='reinforce' && model.plans['s:opt:s3']?.reason==='aided' &&
       model.plans['s:opt:s4']?.reason==='partial' && model.plans['s:opt:s6']?.reason==='aided' &&
@@ -161,18 +162,32 @@ async function practice(s,browser,ui,hash=ui.hash) {
     await s.check(tag+': settings in review keep the review layer and its draft',
       await loc(page,'run').isVisible() && await loc(page,'reviewAnswer').inputValue()===draft &&
       await loc(page,'prefsPreset').inputValue()==='archive');
+    const backup=await page.evaluate(async key=>{
+      const native=URL.createObjectURL, prevent=e=>{ if(e.target instanceof HTMLAnchorElement && e.target.download)e.preventDefault(); };
+      let captured; URL.createObjectURL=function(b){ captured=b; return native.call(this,b); };
+      document.addEventListener('click',prevent,true);
+      try {
+        document.getElementById('exportBtn').click();
+        const text=await captured.text(), saved=JSON.parse(text).data;
+        const state=JSON.parse(localStorage.getItem(key)||'{}');
+        // Older tabs also export everything under pm.* except their own device-key list.
+        return !!saved['pm.back'] && !!state.drafts['s:opt:s1'] && !key.startsWith('pm.') &&
+          !Object.hasOwn(saved,key) && !text.includes('Своя запись по памяти');
+      } finally { URL.createObjectURL=native; document.removeEventListener('click',prevent,true); }
+    },REVIEW_STORAGE);
+    await s.check(tag+': saved review draft stays out of backup even with an older pm.* selector',backup);
     await page.reload(); await prepare(page,ui); await queue(page,'reviewBtn'); await exercise(page,'s:opt:s1');
     await s.check(tag+': draft preserved after reload; key hidden again',await loc(page,'reviewAnswer').inputValue()===draft &&
       await loc(page,'reviewKey').textContent()==='');
     const prior=model.plans['s:opt:s1'].next;
     await review(page,draft);
     await s.check(tag+': early successful review does not move scheduled reinforcement or grade',
-      (await read(page,'pm.reviewPractice')).plans['s:opt:s1'].next===prior &&
+      (await read(page,REVIEW_STORAGE)).plans['s:opt:s1'].next===prior &&
       JSON.stringify(await read(page,'pm.grade.opt'))===JSON.stringify(oldMarks));
     await page.clock.setFixedTime(t0+4*DAY);
     await exercise(page,'s:opt:s1'); await review(page);
-    await s.check(tag+': independent due review removes just the plan',!(await read(page,'pm.reviewPractice')).plans['s:opt:s1'] &&
-      (await read(page,'pm.reviewPractice')).plans['s:opt:s4'].reason==='partial' &&
+    await s.check(tag+': independent due review removes just the plan',!(await read(page,REVIEW_STORAGE)).plans['s:opt:s1'] &&
+      (await read(page,REVIEW_STORAGE)).plans['s:opt:s4'].reason==='partial' &&
       JSON.stringify(await read(page,'pm.grade.opt'))===JSON.stringify(oldMarks));
     const ov=await docOverflow(page);
     await s.check(tag+': no page overflow or JavaScript errors',ov.sw<=ov.cw+1&&errors.length===0,{ov,errors});

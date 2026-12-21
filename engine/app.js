@@ -190,6 +190,8 @@ const fxQueue=[]; function fxLog(tag, text){ fxQueue.push({tag, text}); if(fxQue
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+// Local-only, even for an older tab or a return to the settings release: old exports collect pm.*.
+const REVIEW_KEY="syn.reviewPractice.v1";
 let progDirty=false;   /* progress written since the last gist sync */
 /* a stored value of another kind than the default (null or a list where an object is expected, …) reads as the default:
    one bad key — from a hand edit, an old file or a sync — must not blank the page (review 14.11, bug 1) */
@@ -201,7 +203,7 @@ const store = {
 };
 /* the browser refused to write (quota, private mode, blocked storage): say it once instead of losing grades silently (bug 3) */
 let saveWarned=false;
-function saveFailed(k){ if(saveWarned || String(k).indexOf("pm.")!==0) return; saveWarned=true;
+function saveFailed(k){ if(saveWarned || (String(k).indexOf("pm.")!==0 && k!==REVIEW_KEY)) return; saveWarned=true;
   let w=document.getElementById("saveWarn");
   if(!w){ w=document.createElement("div"); w.id="saveWarn"; w.className="savewarn"; w.setAttribute("role","alert");
     w.innerHTML='<span><b>ПРОГРЕСС НЕ СОХРАНЯЕТСЯ.</b> Браузер не подтвердил последнюю запись. Скопируй важный текст перед перезагрузкой: экспорт не включает черновики.</span><button type="button" class="fontbtn" id="saveWarnExp">ЭКСПОРТ ПРОГРЕССА ↓</button><button type="button" class="fontbtn" id="saveWarnX" aria-label="Закрыть">×</button>';
@@ -384,7 +386,6 @@ function backLabel(e){
   return "ВЕРНЁТСЯ "+when+" · "+(e.ok||0)+" / "+BACK_DAYS.length; }
 /* One manual view over old practice misses plus new on-device plans/drafts.
    The new data do not enter the progress export/Gist, and no existing grade is migrated. */
-const REVIEW_KEY="pm.reviewPractice";
 let reviewLast="";
 function reviewLocal(){ return SynReview.read(store.get(REVIEW_KEY, {})); }
 function saveReviewLocal(local){
@@ -2694,7 +2695,7 @@ $("sfxBtn").addEventListener("click",()=>{ sfx.toggle(); sfxLabel(); }); sfxLabe
 $("importBtn").addEventListener("click",()=>$("importFile").click());
 SynSettings.install(sfx,sfxLabel);
 /* ---------- safe import: validate -> confirm -> write before delete -> rollback on failure ---------- */
-const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft",REVIEW_KEY]);
+const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft"]);
 let lastSnapshot=null;
 function progressKeys(){ const r=[]; try{ for(let k=0;k<localStorage.length;k++){ const key=localStorage.key(k); if(key && key.startsWith("pm.") && !DEVICE_KEYS.has(key)) r.push(key); } }catch(e){} return r; }
 function takeSnapshot(){ const o={}; progressKeys().forEach(k=>{ try{ o[k]=localStorage.getItem(k); }catch(e){} }); return o; }
