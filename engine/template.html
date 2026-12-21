@@ -18,34 +18,25 @@
 <style>__INLINE:learn.css__</style>
 <style id="themeNext">__INLINE:theme-next.gen.css__
 __INLINE:theme-next.css__</style>
+<style>__INLINE:settings.css__</style>
 
 <div class="xcur" id="cur" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b><span id="curTxt"></span></div>
 <div class="app">
   <nav class="nav" aria-label="Разделы">
-    <div class="brand">SYNAPSO</div>
+    <div class="prefs-row nav-brand"><div class="brand">SYNAPSO</div><button type="button" class="prefs-entry" data-prefs aria-haspopup="dialog" aria-controls="settings" id="prefsMap">Настройки<span class="prefs-dot" id="sDot" aria-hidden="true"></span></button></div>
     <div class="navlist">
       <button type="button" id="navMap" class="on" title="Карта"><i></i><svg class="ni" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><circle cx="7" cy="8" r="1.3"/><circle cx="13" cy="7" r="1.3"/><circle cx="11" cy="13" r="1.3"/><path d="M7 8l6-1-2 6z"/></svg><span class="nt">КАРТА</span></button>
       <button type="button" id="navTopic" title="Тема"><i></i><svg class="ni" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5h9l3 3v10H4z"/><path d="M7 9h6M7 12h6M7 15h4"/></svg><span class="nt">ТЕМА</span></button>
       <button type="button" id="navTasks" title="Задания"><i></i><svg class="ni" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5l1.5 1.5 2.5-3M3.5 11.5l1.5 1.5 2.5-3"/><path d="M10 6h7M10 12h7M10 16h4"/></svg><span class="nt">ЗАДАНИЯ</span></button>
     </div>
-    <button type="button" id="navMore" aria-label="Ветки, прогресс и настройки" aria-expanded="false">≡</button>
+    <button type="button" id="navMore" aria-label="Ветки и прогресс" aria-expanded="false">≡</button>
     <div class="nbr"><h3>ВЕТКИ</h3><ul class="links branches" id="pBranches"></ul></div>
     <div class="progress">
       <button type="button" class="learn-link" data-learn="start">Swift с нуля</button>
       <div class="row"><span><b id="doneCount">0</b> / <span class="tTot">60</span> ТЕМ</span><span id="donePct">30%</span></div>
       <div class="bar"><i id="doneBar" style="width:30%"></i></div>
       <div class="streak" id="streak"></div>
-      <details class="settings" id="settings"><summary>НАСТРОЙКИ<span class="sdot" id="sDot"></span></summary><div class="sbody">
-      <button type="button" class="fontbtn" id="exportBtn">ЭКСПОРТ ПРОГРЕССА ↓</button>
-      <button type="button" class="fontbtn" id="importBtn">ИМПОРТ ПРОГРЕССА ↑</button>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
-      <button type="button" class="fontbtn" id="gistBtn">СИНХРОНИЗАЦИЯ ЧЕРЕЗ GIST ⇅</button>
-      <div class="gistf" id="gistForm" hidden><div class="note">Токен GitHub с одним правом Gists (read/write) · хранится только на этом устройстве, в файл экспорта не попадает</div><input type="password" id="gistToken" placeholder="github_pat_… или ghp_…" autocomplete="off" spellcheck="false"><button type="button" class="fontbtn" id="gistSave">ПОДКЛЮЧИТЬ</button></div>
-      <button type="button" class="fontbtn" id="gistOff" hidden>ОТКЛЮЧИТЬ GIST</button>
-      <button type="button" class="fontbtn" id="sfxBtn">ЗВУК: ВЫКЛ</button>
-      <div class="vols" id="vols"><label>ФОН <input type="range" id="volAmb" min="0" max="1" step="0.01"></label><label>ЭФФЕКТЫ <input type="range" id="volFx" min="0" max="1" step="0.01"></label></div>
-      <div class="note" id="importNote"></div>
-      </div></details>
+
     </div>
   </nav>
 
@@ -86,7 +77,7 @@ __INLINE:theme-next.css__</style>
 
     <div class="run" id="run" hidden role="dialog" aria-modal="true" aria-label="Ран 5 минут">
       <div class="run-w">
-        <div class="run-h"><span id="runTitle"><i></i>RUN.EXE · 5 МИН</span><span id="runStep"></span><button type="button" class="card-x" id="runClose" aria-label="Закрыть">×</button></div>
+        <div class="run-h"><span id="runTitle"><i></i>RUN.EXE · 5 МИН</span><span id="runStep"></span><button type="button" class="prefs-entry" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button><button type="button" class="card-x" id="runClose" aria-label="Закрыть">×</button></div>
         <div class="run-bar"><i id="runBar"></i></div>
         <div class="run-b" id="runBody"></div>
       </div>
@@ -94,7 +85,7 @@ __INLINE:theme-next.css__</style>
 
     <section id="intro" aria-label="Заставка">
       <canvas id="introBg" aria-hidden="true"></canvas>
-      <div class="in-top"><div class="in-brand">SYNAPSO</div><button type="button" class="in-pill" id="inSfx">ЗВУК · ВЫКЛ</button></div>
+      <div class="in-top"><div class="in-brand">SYNAPSO</div><div class="prefs-row"><button type="button" class="prefs-entry" data-prefs aria-haspopup="dialog" aria-controls="settings" id="prefsIntro">Настройки</button><button type="button" class="in-pill" id="inSfx">ЗВУК · ВЫКЛ</button></div></div>
       <div class="in-bottom">
         <div class="in-lab" aria-hidden="true">L A B</div>
         <p class="in-tag" id="inTag"></p>
@@ -109,7 +100,7 @@ __INLINE:theme-next.css__</style>
       <canvas id="topicBg" aria-hidden="true"></canvas>
       <div class="sweep" id="sweep"></div>
       <header class="t-head">
-        <div class="crumb" id="tCrumb"></div>
+        <div class="prefs-row topic-top"><div class="crumb" id="tCrumb"></div><button type="button" class="prefs-entry" data-prefs aria-haspopup="dialog" aria-controls="settings" id="prefsTopic">Настройки</button></div>
         <div class="t-row"><h1 class="t-title" id="tTitle"></h1><p class="t-sub" id="tSub"></p></div>
       </header>
       <div class="win" id="win">
@@ -137,6 +128,42 @@ __INLINE:theme-next.css__</style>
   </main>
 </div>
 
+<dialog id="settings" class="prefs" aria-labelledby="prefsTitle">
+  <header class="prefs-head"><div><p class="prefs-kicker">SYNAPSO / УЧЕБНАЯ СРЕДА</p><h2 id="prefsTitle" tabindex="-1">Настройки</h2></div>
+    <button type="button" id="prefsClose" aria-label="Закрыть настройки">×</button></header>
+  <nav class="prefs-nav" aria-label="Разделы настроек"><button type="button" data-section="sound" aria-current="true">Звук</button><button type="button" data-section="account">Аккаунт</button><button type="button" data-section="learning">Обучение</button></nav>
+  <div class="prefs-scroll">
+    <section id="prefs-sound" aria-labelledby="prefsSoundTitle"><h3 id="prefsSoundTitle" tabindex="-1">Звук</h3>
+      <div class="prefs-power"><div><b>Звук сайта</b><p id="prefsPowerState">Выключен</p></div><button type="button" class="fontbtn prefs-action" id="sfxBtn" aria-pressed="false">Включить звук</button></div>
+      <fieldset><legend>Фоновая атмосфера</legend>
+        <label class="prefs-label" for="prefsPreset">Что слушать во время занятия</label>
+        <select id="prefsPreset" aria-describedby="prefsDescription"><option value="map">Звучание карты</option><option value="archive">Ночной архив</option><option value="off">Без фона</option></select>
+        <p id="prefsDescription"></p>
+        <div class="prefs-range"><label for="volAmb">Громкость фона</label><output for="volAmb" id="prefsAmbOut"></output>
+          <input type="range" id="volAmb" min="0" max="1" step="0.01"></div>
+        <button type="button" class="prefs-action" id="prefsPreview" aria-pressed="false">Послушать 10 секунд</button>
+        <p id="prefsAudioStatus" role="status" aria-live="polite"></p>
+      </fieldset>
+      <fieldset id="vols"><legend>Интерфейс и печать</legend>
+        <div class="prefs-range"><label for="volFx">Громкость эффектов</label><output for="volFx" id="prefsFxOut"></output><input type="range" id="volFx" min="0" max="1" step="0.01"></div>
+        <label class="prefs-label" for="prefsKeys">При наборе ответа</label><select id="prefsKeys"><option value="drop">Капли</option><option value="off">Без звука</option></select>
+      </fieldset>
+    </section>
+    <section id="prefs-account" aria-labelledby="prefsAccountTitle"><h3 id="prefsAccountTitle" tabindex="-1">Аккаунт и синхронизация</h3>
+      <div class="prefs-info"><b>Сейчас ты учишься без аккаунта</b><p>Прогресс сохраняется в этом браузере. Вход по email с шестизначным кодом пока доступен только в закрытом тесте, не на этом сайте.</p></div>
+      <h4>Копия прогресса</h4><p>Сохрани файл, чтобы перенести прогресс в другой браузер. Локальные черновики курса «Swift с нуля» и настройки звука в файл не входят.</p>
+      <div class="prefs-actions"><button type="button" class="fontbtn" id="exportBtn">ЭКСПОРТ ПРОГРЕССА ↓</button>
+      <button type="button" class="fontbtn" id="importBtn">ИМПОРТ ПРОГРЕССА ↑</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <h4>Синхронизация через GitHub</h4><p>Если пользуешься GitHub, можно подключить секретный Gist. Это отдельный способ, не вход по email.</p>
+      <div class="prefs-actions"><button type="button" class="fontbtn" id="gistBtn">СИНХРОНИЗАЦИЯ ЧЕРЕЗ GIST ⇅</button>
+      <div class="gistf" id="gistForm" hidden><div class="note">Токен GitHub с одним правом Gists (read/write) · хранится только на этом устройстве, в файл экспорта не попадает</div><input type="password" id="gistToken" aria-label="Токен GitHub для Gist" placeholder="github_pat_… или ghp_…" autocomplete="off" spellcheck="false"><button type="button" class="fontbtn" id="gistSave">ПОДКЛЮЧИТЬ</button></div>
+      <button type="button" class="fontbtn" id="gistOff" hidden>ОТКЛЮЧИТЬ GIST</button></div>
+      <div class="note" role="status" id="importNote"></div></section>
+    <section id="prefs-learning" aria-labelledby="prefsLearnTitle"><h3 id="prefsLearnTitle" tabindex="-1">Вид и обучение</h3><div id="prefsLearning" class="prefs-actions"></div></section>
+  </div>
+</dialog>
 <div id="boot" aria-hidden="true"><pre id="bootLog"></pre></div>
 <div class="palette" id="palette" hidden role="dialog" aria-label="Поиск темы">
   <div class="pal-box">
@@ -158,4 +185,6 @@ __INLINE:theme-next.css__</style>
 <script>__INLINE:check.js__</script>
 <script>__INLINE:study-state.js__</script>
 <script>__INLINE:learn.js__</script>
+<script>__INLINE:soundscape.js__</script>
+<script>__INLINE:settings.js__</script>
 <script>__INLINE:app.js__</script>

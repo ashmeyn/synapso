@@ -1,0 +1,78 @@
+/* One settings surface; ordinary document colours and fonts, including the NEXT theme. */
+.prefs-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.prefs-entry,#learn .win-ctl .prefs-entry,.run-h .prefs-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:4px 11px;border:1px solid var(--line-2);background:var(--surface,#0b1014);color:var(--ink-2);font:500 13px/1.2 var(--f-read);letter-spacing:0;white-space:nowrap;cursor:pointer}
+.prefs-entry::before{content:"";height:16px;width:16px;flex:none;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M3 6h7m5 0h6M3 12h1m5 0h12M3 18h10m5 0h3'/%3E%3Ccircle cx='12' cy='6' r='2.4'/%3E%3Ccircle cx='6.5' cy='12' r='2.4'/%3E%3Ccircle cx='15.5' cy='18' r='2.4'/%3E%3C/svg%3E") center/contain no-repeat}
+.prefs-entry:hover,.prefs-entry:focus-visible{color:var(--cyan);border-color:var(--cyan)}
+.nav-brand{flex-wrap:wrap;justify-content:flex-start;gap:11px 20px}
+.app.topic-on #prefsMap,html.phone #prefsMap{display:none}
+.topic-top .crumb{min-width:0;overflow-wrap:anywhere}
+.topic-top{margin-bottom:1px}
+.prefs-ed{display:none}
+body.kb-on .prefs-ed{display:inline-flex!important}
+.prefs{box-sizing:border-box;width:min(510px,calc(100vw - 24px));height:min(740px,calc(100vh - 40px));height:min(740px,calc(100dvh - 40px));max-width:100%;max-height:100%;padding:0;margin:auto;overflow:hidden;border:1px solid var(--line-3,#455058);border-top:2px solid var(--cyan);color:var(--ink);background:var(--surface,#0b1014);box-shadow:0 20px 70px #000b;font:400 15px/1.5 var(--f-read);color-scheme:dark;overscroll-behavior:contain}
+.prefs[open]{display:flex;flex-direction:column}
+.prefs::backdrop{background:rgba(3,6,9,.80)}
+.prefs :is(button,input,select):focus-visible,.prefs-entry:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.prefs :is(h2,h3):focus{outline:none}
+.prefs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px 14px}
+.prefs .prefs-kicker{color:var(--cyan);font:500 10px/1.4 var(--f-mono);letter-spacing:.13em;margin:0 0 3px}
+.prefs h2{color:var(--ink);font:600 27px/1.2 var(--f-title);letter-spacing:-.02em;margin:0}
+.prefs h3{color:var(--ink);font:600 19px/1.3 var(--f-title);margin:0 0 12px}
+.prefs h4,.prefs fieldset legend{color:var(--ink);font:550 16px/1.4 var(--f-read);margin:16px 0 4px}
+.prefs #prefsClose{display:grid;place-items:center;min-height:44px;min-width:44px;font:24px/1 var(--f-read);border:1px solid var(--line-2);color:var(--ink-2)}
+.prefs-nav{display:flex;flex:none;gap:4px;border-block:1px solid var(--line-2);padding:0 17px}
+.prefs-nav button{flex:1;min-height:44px;padding:0 6px;border-bottom:2px solid transparent;color:var(--ink-2);font:500 14px/1 var(--f-read)}
+.prefs-nav button[aria-current]{color:var(--cyan);border-color:var(--cyan)}
+.prefs-scroll{overflow:auto;overscroll-behavior:contain;min-height:0;scroll-padding-top:18px;scrollbar-color:#48565e transparent}
+.prefs-scroll section{margin:0 22px;padding:19px 0 22px;border-bottom:1px solid var(--line-2)}
+.prefs-scroll section:last-child{border:0}
+.prefs b,.prefs-label,.prefs-range label{font-weight:550;color:var(--ink)}
+.prefs p{margin:5px 0 11px;color:var(--ink-2);font-size:14px;line-height:1.55}
+.prefs .prefs-info,.prefs .prefs-power{background:var(--surface-2,#11191c);border-left:2px solid #377f81;padding:11px 13px}
+.prefs .prefs-info p,.prefs .prefs-power p{margin:3px 0 0}
+.prefs .prefs-power{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.prefs fieldset{margin:10px 0 0;padding:0;min-width:0;border:0}
+.prefs .prefs-label{display:block;font-size:13px;margin:6px 0}
+.prefs select,.prefs .prefs-action,.prefs .prefs-actions button,.prefs .gistf input{color:var(--ink);background:#10181c;border:1px solid var(--line-3,#455058);box-sizing:border-box;min-height:44px;padding:8px 11px;font:500 14px/1.35 var(--f-read)}
+.prefs select{width:100%;font-size:16px;color-scheme:dark}
+.prefs-range{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px;margin:10px 0}
+.prefs-range label{font-size:14px}
+.prefs-range output{color:var(--cyan);font:13px var(--f-mono)}
+.prefs-range input{grid-column:span 2;width:100%;height:44px;margin:0;accent-color:var(--cyan)}
+.prefs .prefs-action{color:var(--cyan);border-color:#386364}
+.prefs .prefs-actions{display:grid;gap:7px;margin:10px 0}
+.prefs button:not(:disabled):hover{border-color:var(--cyan);color:var(--cyan)}
+.prefs button:disabled{opacity:.55}
+.prefs [hidden]{display:none!important}
+.prefs .prefs-actions .fontbtn{justify-content:flex-start;text-align:left;letter-spacing:0}
+.prefs .prefs-actions .fontbtn.warn{color:var(--cyan)}
+.prefs #prefsAudioStatus:empty,.prefs #importNote:empty{display:none}
+.prefs #importNote{color:var(--ink-2);margin-top:8px;overflow-wrap:anywhere}
+@media (max-width:980px){html:not(.phone) .nav-brand .brand{display:none}html:not(.phone) .nav-brand .prefs-entry{font-size:0;gap:0;padding:8px}}
+@media (max-width:520px){.prefs{width:calc(100vw - 12px);height:min(740px,calc(100vh - 14px));height:min(740px,calc(100dvh - max(14px,env(safe-area-inset-top)) - env(safe-area-inset-bottom)))}.prefs-head{padding:10px 14px}.prefs-scroll section{margin:0 14px}.prefs-nav{padding:0 10px}.prefs h2{font-size:24px}.prefs-entry{min-height:44px}.prefs-row.topic-top{gap:4px}.topic-top .prefs-entry{padding:4px 8px}#learn .win-ctl .prefs-entry{padding:4px 7px}}
+
+/* The full keyboard hides the normal lesson header. Keep the same action next
+   to the prompt, outside the textarea and the keyboard's editing shortcuts. */
+body.kb-on #pane-practice.kbd>.prefs-ed{grid-column:1;grid-row:1;align-self:start;justify-self:end;z-index:2;margin:0}
+body.kb-on #pane-practice.kbd .prompt{grid-column:1;grid-row:1;padding-right:116px;min-height:44px}
+body.kb-on #pane-practice.kbd .prompt.pmore::after{right:110px}
+html.phone .pl-top>.prefs-row{flex-wrap:wrap}
+html.phone .pl-top>.prefs-row .offline-info{flex:1 0 100%;order:3;max-width:none;margin:0}
+
+html.phone .pl-top>.prefs-row .learn-link{width:auto;min-width:0;flex:1 1 124px}
+.prefs-dot:not(.on){display:none}
+.prefs-dot.on,html:has(#sDot.on) #prefsList::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--cyan)}
+/* Fit the 44px control beside the breadcrumb/title, not in an extra row above
+   the answer. Let the subtitle use the full width on small phones. */
+html.phone .t-head{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px 7px;align-items:start}
+html.phone .t-head .topic-top,html.phone .t-head .t-row{display:contents}
+html.phone .topic-top .crumb{grid-column:1;grid-row:1}
+html.phone .topic-top .prefs-entry{grid-column:2;grid-row:1 / span 2;align-self:start;justify-self:end}
+html.phone .t-head .t-title{grid-column:1;grid-row:2}
+html.phone .t-head .t-sub{grid-column:1/-1;grid-row:3}
+html.next.phone .prefs-entry,html.next.phone #learn .win-ctl .prefs-entry,html.next.phone .run-h .prefs-entry{font-size:var(--t-ui)}
+html.next.phone .prefs{font-size:var(--t-read)}
+html.next.phone .prefs h2{font-size:var(--t-title)}
+html.next.phone .prefs h3{font-size:var(--t-h2)}
+html.next.phone .prefs .prefs-label,html.next.phone .prefs .prefs-range label{font-size:var(--t-ui)}
+html.next.phone .prefs .prefs-kicker,html.next.phone .prefs output{font-size:var(--t-label)}
