@@ -104,3 +104,21 @@ html.phone #learn .learn-v2-depth summary {min-height:44px}
 html.next.phone .learn-link {font-size:14px}
 html.next:not(.phone) .learn-project {font-size:15px}
 html.phone #learn #learnClose {min-width:44px;min-height:44px}
+
+/* The evidence pilot lives in the same native study dialog, not a second UI layer. */
+.ev-entry,.ev-continue {margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ev-entry small,.ev-detail {color:var(--ink-2);font:var(--t-ui,13px)/1.45 var(--f-read)}
+#pane-practice.kbd .ev-entry {display:none}
+#learn pre.ev-code {white-space:pre-wrap;overflow-wrap:anywhere}
+#learn .ev-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#learn .ev-form .learn-actions {grid-column:1/-1}
+#learn .ev-field {display:grid;align-content:start;gap:4px;min-width:0}
+#learn .ev-field > :is(input,select) {width:100%;margin:0;min-height:44px}
+#learn .ev-field > select {background:var(--code-bg);color:var(--ink);border:1px solid var(--line-2);font:16px var(--f-code)}
+#learn label.ev-check {display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+#learn label.ev-check input {width:18px;height:18px;min-height:18px;flex:none;margin:0;accent-color:var(--cyan)}
+#learn #evidenceCause fieldset {border:1px solid var(--line-2);min-width:0}
+#learn #evidenceCause legend {font-weight:600;max-width:100%}
+#learn #evidenceForm[hidden],#learn #evidenceCauseForm[hidden] {display:none}
+#learn #evidenceState,#learn #evidenceResult {color:var(--ink-2)}
+@media(max-width:540px){#learn .ev-form{grid-template-columns:minmax(0,1fr)}}

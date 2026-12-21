@@ -692,7 +692,7 @@ window.addEventListener("popstate", ()=>{
   if(routeBusy){ routeBusy=false; clearTimeout(routeT); return; }   /* our own history.back() after the topic was closed */
   const st=routeState(); routeBusy=true;
   try{
-    if(st!=="topic" && mode==="topic"){ if(!$("run").hidden) closeRun(); setMode("map"); }
+    if(st!=="topic" && mode==="topic"){ study.evidence.close(); if(!$("run").hidden) closeRun(); setMode("map"); }
     else if(st==="topic" && mode==="map" && current>=0) doOpen(current, activeTab);   /* «Forward» */
   }catch(e){} routeBusy=false; });
 window.addEventListener("pagehide", routeRemember);
@@ -728,7 +728,11 @@ canvas.addEventListener("pointercancel", ()=>{ dragging=false; canvas.classList.
 canvas.addEventListener("pointerleave", hideTip);
 canvas.addEventListener("dblclick", e=>{ if(mode!=="map") return; const i=pick(e); if(i>=0) openTopic(i); });
 canvas.addEventListener("wheel", e=>{ if(mode!=="map") return; e.preventDefault(); tRadius=Math.min(5.4,Math.max(2.3,tRadius+e.deltaY*0.0022)); }, {passive:false});
-document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ if(mode==="topic") setMode("map"); else if(cardOn && $("palette").hidden) hideCard(); } });
+document.addEventListener("keydown", e=>{ if(e.key==="Escape"){
+  // A control disabled by the check may have just relinquished focus. Escape still belongs to the native pilot dialog.
+  if($("learn")?.open && $("evidenceAdvance")) return;
+  if(mode==="topic") setMode("map"); else if(cardOn && $("palette").hidden) hideCard();
+} });
 
 /* ---------- projection, picking, overlay ---------- */
 let W=1,H=1; const v3 = new THREE.Vector3();
@@ -1077,6 +1081,7 @@ function doOpen(i, tab, restoreBank){
 const WIN_NAMES={theory:"Теория",cheat:"Шпаргалка",practice:"Практика",tasks:"Задания"};
 let winToken=0;
 function setTab(name){
+  if(mode==="topic" && activeTab==="practice" && (name==="theory" || name==="cheat")) study.evidence.reference(topics[current]?.id);
   const win=$("winBody"); activeTab=name; stopTyping(); exitKb(); refreshTopicNav(current); routeRemember(); strictSync();
   ["theory","cheat","practice","tasks"].forEach(n=>$("tab-"+n).setAttribute("aria-selected", n===name));
   $("navTopic").classList.toggle("on", mode==="topic" && name!=="tasks");
@@ -1796,8 +1801,21 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   const precheckMode = t.id==="opt" && !blind && s.optionalFollowup && (s.check?.outs ? "predict" : "code");
   const reviewItem={k:inBank?"b":"s",t:t.id,ref:s.id}, reviewId=SynReview.idOf(reviewItem);
   const reviewRow=practiceReviewRows().find(x=>x.id===reviewId);
+  const evidenceId = !inBank && !blind && checkMode!==t.id
+    ? (s.id==="s1" && Object.hasOwn(DATA.evidencePilot.skills,t.id) ? t.id : t.id==="opt" && s.id==="s5" ? "oral" : null)
+    : null;
+  const evidenceLabel = evidenceId==="oral" ? "Один пример для объяснения" : "Проверить без самооценки";
+  function evidenceAdvance(){ if(stepIdx<steps.length-1) stepIdx++; renderPractice(); startTyping("practice"); }
+  function evidenceOpen(){
+    $("ans").blur(); exitKb(); stopTyping();
+    study.evidence.open(evidenceId,{advance:evidenceAdvance,exposure:()=>{
+      if(helpedThisAttempt || store.get("pm.seen."+t.id,{})[s.id]) return "help";
+      if(redo || saved.trim() || $("ans").value.trim()) return "unknown";
+      return null;
+    }});
+  }
   let helpedThisAttempt=reviewLocal().aided[reviewId]===true;
-  const recordAid=()=>{ helpedThisAttempt=true; noteReviewAid(reviewId); };
+  const recordAid=()=>{ helpedThisAttempt=true; noteReviewAid(reviewId); if(evidenceId) study.evidence.expose(evidenceId,"help"); };
   pane.innerHTML = `<div class="ladder">${ladder}</div><button type="button" class="prefs-entry prefs-ed" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
@@ -1806,13 +1824,15 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
       ${s7note}${redo ? `<div class="s7note">СТУПЕНЬ УЖЕ ОТКРЫВАЛАСЬ · поле пустое — прошлый ответ покажу после сверки</div>` : ""}${blind ? `<div class="s7note">${t.due?"ПОВТОР ВСЛЕПУЮ":"ПРОВЕРКА ПО ПАМЯТИ"} · поле пустое, ключ закрыт — прошлый ответ покажу после сверки</div>` : ""}
       <h2 class="step-title">${esc(inBank ? s.title : short(s.title))}</h2>
       <p class="prompt">${esc(s.prompt)}</p>
+      ${evidenceId ? `<div class="ev-entry"><button type="button" class="learn-link" id="evidencePractice" aria-haspopup="dialog">${evidenceLabel}</button>
+        <small id="evidencePracticeStatus" data-topic="${evidenceId}">${esc(study.evidence.stateText(evidenceId))}</small></div>` : ""}
       <div class="answer">
         <label for="ans">${oral ? "ОТВЕТ СВОИМИ СЛОВАМИ" : "ТВОЙ ОТВЕТ"}</label>
         <div class="ed" id="ed"><pre class="ed-hl" id="edHl" aria-hidden="true" hidden></pre><textarea id="ans" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="${oral ? "Объясни, как на собесе: что → почему → последствия" : "> пиши по памяти"}">${esc(saved)}</textarea></div>
         ${oral ? `<div class="ed-tip"><button type="button" class="textbtn" id="keySnd"></button></div>` : `<div class="ed-tip"><span class="ed-keys">Tab — отступ · скобки закрываются сами · Ctrl+Enter — ключ</span> <button type="button" class="textbtn" id="keySnd"></button></div>`}
         <div id="learnHelp">
           ${!blind && (inBank || s.id!=="s7") ? '<button id="learnHint" type="button" class="learn-link">С чего начать?</button>' : '<small>Без подсказок · восстанови по памяти</small>'}
-          ${s.check ? '<button id="learnCheck" type="button" class="learn-link" title="Общая настройка. Вердикт появится после открытия ключа."></button>' : ''}
+          ${s.check && evidenceId!=="oral" ? '<button id="learnCheck" type="button" class="learn-link" title="Общая настройка. Вердикт появится после открытия ключа."></button>' : ''}
           ${precheckMode ? '<button id="learnPrecheck" type="button" class="learn-link">Проверить без ключа</button>' : ''}
           <small id="learnStatus"></small>
           ${presentation ? '<small>'+esc(presentation.instructions)+'</small>' : ''}
@@ -1838,6 +1858,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   }
   const ta=$("ans"), kb=$("showKey"), gate=$("gate");
   const hint=$("learnHint"), status=$("learnStatus");
+  if(evidenceId) $("evidencePractice").onclick=evidenceOpen;
   $("reviewPracticeLink").onclick=e=>openReviewQueue(e.currentTarget);
   function studyStatus(){
     status.textContent = study.marks()["solo."+t.id] ? "Применил сам ✓ · самооценка" :
@@ -1923,6 +1944,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   kb.addEventListener("click",()=>{ if(!kb.disabled) showKeyNow(false); });
   let chk=null;   /* автопроверка: the verdict of this opened key (null — setting off, no rubric, «не знаю») */
   function showKeyNow(dunno){
+    if(evidenceId){ ta.blur(); exitKb(); study.evidence.expose(evidenceId,"help"); }
     if(inBank) {
       independent=!dunno && study.fresh(s.id, bst);
       study.record("seen."+s.id);
@@ -1946,7 +1968,10 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     } else { $("keyBox").innerHTML = pts + terminal(s.key, "Ключ", pts?"полный код":"сверь со своим ответом", {plain:true, key:true}); keyTerm=$("keyBox").querySelector(".term"); }
     $("keyBox").insertAdjacentHTML("beforeend", (prevAns.trim() ? `<div class="prevans"><button type="button" class="textbtn" id="prevBtn">ПОКАЗАТЬ ПРОШЛЫЙ ОТВЕТ</button><div id="prevBox"></div></div>` : "") + (dunno
       ? `<div class="assess"><span class="q">Записано: «пока нет». Разбери ключ${!inBank&&s.id==="s7"?" — ступень 7 вернётся на повторе":""}.</span><button type="button" class="cta" id="nextBtn">${inBank?"ДРУГАЯ ЗАДАЧА ▸":stepIdx<steps.length-1?"СЛЕДУЮЩАЯ СТУПЕНЬ ▸":"ГОТОВО"}</button></div>`
-      : `<div class="assess"><span class="q">${pts?"Сверь по пунктам":"Сверь с ключом"}: насколько ты вспомнил это сам?</span>
+      : `${evidenceId ? `<div class="ev-continue">${evidenceId==="oral"?`<p>${esc(study.evidence.notice)}</p>`:""}
+        <button type="button" class="cta" id="evidenceSkipGrade">ДАЛЬШЕ БЕЗ ОТМЕТКИ ▸</button>
+        <button type="button" class="ghostbtn" id="evidenceAfterKey">${evidenceLabel}</button></div>` : ""}
+        <div class="assess"><span class="q">${evidenceId?"Прежняя самооценка · по желанию":`${pts?"Сверь по пунктам":"Сверь с ключом"}: насколько ты вспомнил это сам?`}</span>
         <button type="button" class="cta" id="okBtn">ВСПОМНИЛ</button>
         <button type="button" class="ghostbtn" id="partBtn">ЧАСТИЧНО</button>
         <button type="button" class="ghostbtn" id="noBtn">НЕТ</button></div>
@@ -1963,7 +1988,9 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
     if(dunno){ const res=mark("no", false, true); if(res==="check") return;
       $("nextBtn").addEventListener("click",()=>{ if(inBank){ store.set(ansKey, ""); bankIdx=pickBank(t.id, s.id); } else if(stepIdx<steps.length-1) stepIdx++; renderPractice(); startTyping("practice"); }); return; }
     $("okBtn").addEventListener("click",()=>mark("ok")); $("partBtn").addEventListener("click",()=>mark("part")); $("noBtn").addEventListener("click",()=>mark("no"));
-    chk=ackMount(s, ta.value, forecastId); if(chk && isNext()) nextKeyed(ta);
+    if(evidenceId){ $("evidenceSkipGrade").onclick=evidenceAdvance; $("evidenceAfterKey").onclick=evidenceOpen; }
+    // Outside the tiny structured contract, never grade this explanation by fragment matching.
+    chk=evidenceId==="oral" ? null : ackMount(s, ta.value, forecastId); if(chk && isNext()) nextKeyed(ta);
   }
   /* v: "ok" вспомнил · "part" частично · "no" нет. pm.steps keeps its old ok/no format (part → no), the 3 levels go to pm.grade.<id>.
      stay: record only, keep the key on screen (the «не знаю — покажи» path) */
@@ -2295,6 +2322,7 @@ function renderReviewTask(row) {
       scored=true;
     }
     opened=true; field.readOnly=true;
+    if(row.k==="s" && row.ref==="s1") study.evidence.expose(row.t,"help");
     $("reviewKey").innerHTML=itemAnswer(view); $("reviewKey").hidden=false;
     $("reviewActions").innerHTML=dunno ? '<button type="button" class="cta" id="reviewListBack">К списку</button>' :
       '<button type="button" class="cta" id="reviewOk">Вспомнил</button><button type="button" class="ghostbtn" id="reviewPart">Частично</button><button type="button" class="ghostbtn" id="reviewNo">Нет</button><button type="button" class="textbtn" id="reviewListBack">К списку</button>';

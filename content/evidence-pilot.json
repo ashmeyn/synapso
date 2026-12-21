@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "pauseHours": 48,
+  "skills": {
+    "opt": {
+      "label": "Различаю nil и пустую строку в ??",
+      "cases": [
+        {
+          "id": "opt-title-v1",
+          "title": "Первый прогноз: имя в профиле",
+          "source": "opt/s1",
+          "outputs": [["text", "Гость"], ["text", ""], ["integer", 0]],
+          "type": ["title", "String"],
+          "reason": {
+            "question": "Что заставляет ?? взять запасную строку?",
+            "choices": ["В значении нет ни одного символа.", "Значение отсутствует: это nil.", "Оператор применяется к типу String?."],
+            "correct": 1,
+            "why": "nil означает отсутствие значения. Пустая строка уже есть как значение, просто без символов."
+          }
+        },
+        {
+          "id": "opt-brackets-v1",
+          "title": "Другой пример: заголовок и заметка",
+          "code": "let title: String? = nil\nlet note: String? = \"\"\nlet label = title ?? \"Черновик\"\nlet comment = note ?? \"нет заметки\"\nprint(\"[\\(label)]\")\nprint(\"[\\(comment)]\")",
+          "outputs": [["text", "[Черновик]"], ["text", "[]"]],
+          "reason": {
+            "question": "Почему вторая пара скобок напечаталась именно так?",
+            "choices": ["Печать убрала запасную строку.", "Обе переменные были без значения.", "note содержит строку длины ноль; ?? не меняет её."],
+            "correct": 2,
+            "why": "Скобки печатаются всегда. В note лежит пустой текст, поэтому между ними нет символов."
+          }
+        },
+        {
+          "id": "opt-empty-fallback-v1",
+          "title": "Другой пример: пустой запасной текст",
+          "code": "let saved: String? = \"Тон\"\nlet replacement: String? = nil\nlet fallback = \"\"\nlet old = saved ?? fallback\nlet fresh = replacement ?? fallback\nprint(old.count)\nprint(fresh.count)",
+          "outputs": [["integer", 3], ["integer", 0]],
+          "reason": {
+            "question": "Из какой переменной берётся строка для fresh?",
+            "choices": ["Из fallback: в replacement нет значения.", "Из saved: это первый непустой текст в программе.", "Из replacement: оператор сохраняет даже nil."],
+            "correct": 0,
+            "why": "replacement равно nil, поэтому fresh получает строку из fallback. Она существует, но в ней ноль символов."
+          }
+        },
+        {
+          "id": "opt-return-v1",
+          "title": "После паузы: подпись и отметка",
+          "code": "let signature: String? = \"\"\nlet fallback = \"Тест\"\nlet displayed = signature ?? fallback\nlet extra: String? = nil\nlet added = extra ?? fallback\nprint(\"[\\(displayed)]\")\nprint(added.count)",
+          "outputs": [["text", "[]"], ["integer", 4]],
+          "reason": {
+            "question": "В каком месте ?? действительно использует fallback?",
+            "choices": ["В обоих местах: текст в обоих случаях начинается пустым.", "Только при вычислении added.", "Только при вычислении displayed."],
+            "correct": 1,
+            "why": "signature содержит пустую строку. Только extra отсутствует, поэтому запасной текст получает added."
+          }
+        }
+      ]
+    },
+    "coll": {
+      "label": "Различаю список и множество уникальных отметок",
+      "cases": [
+        {
+          "id": "coll-stories-v1",
+          "title": "Первый прогноз: две статьи с одним названием",
+          "source": "coll/s1",
+          "outputs": [["integer", 2], ["integer", 1], ["boolean", false]],
+          "reason": {
+            "question": "По чему в этом примере отслеживать, открыли ли конкретную статью?",
+            "choices": ["По заголовку: у каждой статьи здесь свой заголовок.", "По позиции в ленте: она и есть id статьи.", "По id: одинаковый заголовок здесь у двух разных статей."],
+            "correct": 2,
+            "why": "Массив хранит обе статьи. Множество заголовков объединяет одинаковый текст; множество id может отличить статьи."
+          }
+        },
+        {
+          "id": "coll-visits-v1",
+          "title": "Другой пример: что было вторым открытием?",
+          "code": "let visits = [8, 3, 8]\nvar marked: Set<Int> = []\nmarked.insert(visits[0])\nmarked.insert(visits[2])\nprint(visits[1])\nprint(marked.count)\nprint(marked.contains(visits[1]))",
+          "outputs": [["integer", 3], ["integer", 1], ["boolean", false]],
+          "reason": {
+            "question": "Почему две попытки добавления не гарантируют две отметки?",
+            "choices": ["Обе попытки добавили один и тот же id.", "В множество входит только первый элемент любого массива.", "Числа из массива не могут попасть в Set."],
+            "correct": 0,
+            "why": "Обе команды добавили число 8. Оно может быть в Set только один раз; число 3 осталось лишь в visits."
+          }
+        },
+        {
+          "id": "coll-positions-v1",
+          "title": "Другой пример: список номеров и отметки",
+          "code": "let queue = [12, 12, 27, 8]\nvar marked: Set<Int> = []\nmarked.insert(27)\nmarked.insert(12)\nmarked.insert(27)\nprint(queue.count)\nprint(marked.count)\nprint(marked.contains(8))\nprint(marked.contains(12))",
+          "outputs": [["integer", 4], ["integer", 2], ["boolean", false], ["boolean", true]],
+          "reason": {
+            "question": "Почему номер из queue может отсутствовать в marked?",
+            "choices": ["Множество автоматически копирует очередь, но удаляет её последний номер.", "Множество содержит только номера, которые ему добавили.", "В множество попадают только номера, которые были в очереди дважды."],
+            "correct": 1,
+            "why": "Массив и множество живут отдельно. Число 8 есть в queue, но его не передали ни одной команде insert."
+          }
+        },
+        {
+          "id": "coll-return-v1",
+          "title": "После паузы: какие билеты проверили?",
+          "code": "let tickets = [21, 34, 21]\nvar checked: Set<Int> = []\nchecked.insert(tickets[1])\nchecked.insert(tickets[1])\nprint(tickets[2])\nprint(checked.count)\nprint(checked.contains(tickets[0]))\nprint(checked.contains(34))",
+          "outputs": [["integer", 21], ["integer", 1], ["boolean", false], ["boolean", true]],
+          "reason": {
+            "question": "Что именно записано в checked после двух команд insert?",
+            "choices": ["Две копии номера из второй позиции.", "Все номера из tickets, только без повторов.", "Один номер из второй позиции: команды повторно добавили его же."],
+            "correct": 2,
+            "why": "Позиция 1 при счёте с нуля даёт 34. Два добавления одного номера не создают две отметки."
+          }
+        }
+      ]
+    }
+  },
+  "oral": {
+    "id": "opt-explain-one-rule-v1",
+    "title": "Один случай из объяснения: отсутствующее и пустое имя",
+    "code": "let nickname: String? = nil\nlet signature: String? = \"\"\nlet guest = \"Новичок\"\nlet badge = nickname ?? guest\nlet footer = signature ?? guest\nprint(\"[\\(badge)]\")\nprint(\"[\\(footer)]\")",
+    "outputs": [["text", "[Новичок]"], ["text", "[]"]],
+    "reason": {
+      "question": "Какая причина объясняет отличие?",
+      "choices": ["У nickname нет значения; signature содержит пустую строку.", "Незаполненные значения одинаковы, поэтому оба заменяются.", "Запасная строка выбирается, только если имя уже есть."],
+      "correct": 0,
+      "why": "?? выбирает запасной вариант только при nil. Этот пример не проверяет объяснение if let, guard let или !."
+    }
+  }
+}

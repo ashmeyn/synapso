@@ -61,6 +61,13 @@ function createStudy({data, state, esc, openFirst, openBank, openPractice, prere
   }
   const action = (id, label, primary = false) =>
     `<button type="button" id="${id}" class="${primary ? 'learn-primary' : ''}">${esc(label)}</button>`;
+  const evidence = SynEvidence.mount({def:data.evidencePilot,panel,display,el,esc,action,assess:SynAssessment.assess,
+    storage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},
+    markVisible(topic){
+      const label=document.getElementById('evidencePracticeStatus');
+      if(label?.dataset.topic===topic) label.textContent=evidence.stateText(topic);
+    }
+  });
   const edition = () => draftOf('intro.v2.edition');
   const hasLegacy = (m=marks()) => data.start.some((_,i) => m['intro.'+i] || m['skip.intro.'+i] || draftOf('intro.'+i));
   const prefersLegacy = (m=marks()) => edition()==='legacy' || (edition()!=='new' && hasLegacy(m) && !v2.touched(m));
@@ -439,7 +446,7 @@ function createStudy({data, state, esc, openFirst, openBank, openPractice, prere
     }
   });
   const fresh = (id, stats) => !(stats.ok || stats.no || stats.last || marks()['seen.'+id]);
-  return {start, refresh, project, route, fresh, record, marks, precheck, pilotVerdict, hasPilotDraft,
+  return {start, refresh, project, route, fresh, record, marks, precheck, pilotVerdict, hasPilotDraft, evidence,
     reloadMarks:state.reloadMarksFromLegacy,
     hint(topic, task, bank, step) {
       if (strictOn()) return;

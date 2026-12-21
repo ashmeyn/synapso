@@ -105,8 +105,12 @@ async function scenario(s, b, ui, theme) {
     c.v === 'unsure' && /отдельных полях/.test(c.text), c);
 
   await step('opt', 4, 'nil это когда значения нет, поэтому нужно проверять'); c = await card();
-  await s.check(`${tag}: an oral answer gets questions, never «верно» or «неверно»`, c.v === 'check' && c.qs >= 2 && !/НЕВЕРНО|ВЕРНО\b(?! )/.test(c.text.split('\n')[0].replace('ПРОВЕРЬ', '')), c);
-  await s.check(`${tag}: oral — the card says how many points were found`, /из \d/.test(c.text), c.text.slice(0, 200));
+  await s.check(`${tag}: the Optional oral pilot does not mistake «nil это» for a contradiction`,
+    c.v===null && c.qs===0 && await page.locator('#keyBox').getByText(/Текст своими словами не проверен/).isVisible(),c);
+  await press('evidenceSkipGrade');
+  await s.check(`${tag}: the theory answer can continue without an old grade or journal entry`,
+    !((await ls(page,'pm.grade.opt'))||{}).s5 && !(await ls(page,'pm.chk.opt')) &&
+    await page.locator('.rung.on').getAttribute('data-step')==='5');
 
   await step('opt', 2, null, 'dunno'); c = await card();
   await s.check(`${tag}: «не знаю — покажи» gets no verdict`, c.v === null, c);
