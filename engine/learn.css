@@ -107,7 +107,7 @@ html.phone #learn #learnClose {min-width:44px;min-height:44px}
 
 /* The evidence pilot lives in the same native study dialog, not a second UI layer. */
 .ev-entry,.ev-continue {margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.ev-entry small,.ev-detail {color:var(--ink-2);font:13px/1.45 var(--f-read)}
+.ev-entry small,.ev-detail {color:var(--ink-2);font:var(--t-ui,13px)/1.45 var(--f-read)}
 #pane-practice.kbd .ev-entry {display:none}
 #learn pre.ev-code {white-space:pre-wrap;overflow-wrap:anywhere}
 #learn .ev-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
