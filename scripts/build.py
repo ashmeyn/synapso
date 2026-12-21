@@ -199,6 +199,49 @@ def optional_followup(task, ref):
     return {'optionalFollowup': row}
 
 
+def evidence_pilot(content):
+    """Only these authored scenarios participate; no fallback to guessing a task contract."""
+    with open(P('content', 'evidence-pilot.json'), encoding='utf-8') as f:
+        pilot = json.load(f)
+    if pilot.get('version') != 1 or type(pilot.get('pauseHours')) is not int or not 1 <= pilot['pauseHours'] <= 168:
+        raise SystemExit('invalid evidence pilot revision or pause')
+    if set(pilot['skills']) != {'opt', 'coll'}:
+        raise SystemExit('the evidence pilot covers Optional and collections only')
+    seen = set()
+    for topic, skill in (*pilot['skills'].items(), ('oral', {'label': 'oral', 'cases': [pilot['oral']]})):
+        if not skill['label'].strip() or len(skill['cases']) != (1 if topic == 'oral' else 4):
+            raise SystemExit(f'incomplete evidence pilot: {topic}')
+        code_examples = set()
+        for i, example in enumerate(skill['cases']):
+            ref, reason = example['id'], example['reason']
+            if i == 0 and topic != 'oral':
+                if example.get('source') != topic + '/s1' or 'code' in example:
+                    raise SystemExit(f'first evidence case must use the existing exercise: {topic}')
+                example['code'] = next(s['code'] for s in content[topic]['steps'] if s['id'] == 's1')
+            elif 'source' in example:
+                raise SystemExit(f'new evidence case must not point at an earlier example: {ref}')
+            code = example['code']
+            if (not re.fullmatch(r'[a-z][a-z0-9-]+-v1', ref) or ref in seen or not example['title'].strip()
+                    or not code.strip() or code in code_examples):
+                raise SystemExit(f'invalid or duplicate evidence example: {ref}')
+            outputs, types = example['outputs'], {'text': str, 'boolean': bool, 'integer': int}
+            if not (1 <= len(outputs) <= 5 and all(isinstance(row, list) and len(row) == 2 and row[0] in types
+                    and type(row[1]) is types[row[0]] and (row[0] != 'text' or '\r' not in row[1] and '\n' not in row[1])
+                    and (row[0] != 'integer' or abs(row[1]) < 2**53) for row in outputs)):
+                raise SystemExit(f'invalid evidence fields: {ref}')
+            if 'type' in example and not (len(example['type']) == 2 and all(
+                    re.fullmatch(r'[a-zA-Z]\w*', x) for x in example['type'])):
+                raise SystemExit(f'invalid type question: {ref}')
+            choices = reason['choices']
+            if not (len(choices) == len(set(choices)) == 3 and all(c.strip() for c in choices)
+                    and reason['question'].strip() and reason['why'].strip()
+                    and type(reason['correct']) is int and 0 <= reason['correct'] < len(choices)):
+                raise SystemExit(f'invalid evidence cause: {ref}')
+            seen.add(ref)
+            code_examples.add(code)
+    return pilot
+
+
 def build_data():
     d = {k: load(k) for k in ('content', 'tasks', 'bank', 'cases', 'ref')}
     for name in ('start', 'guides', 'projects'):
@@ -243,6 +286,7 @@ def build_data():
                 if 'check' in s:
                     s['check'] = page_check(s['check'])
             d['content'][sid]['steps'] = steps
+    d['evidencePilot'] = evidence_pilot(d['content'])
     if LONG_WITHOUT_POINTS:
         raise SystemExit(f'keys longer than {LONG_KEY} lines need «points» (3–5 items): ' + ', '.join(LONG_WITHOUT_POINTS))
     have = {b['id'] for b in d['bank']}

@@ -8,6 +8,8 @@ on:
     paths:
       - 'content/steps/**'
       - 'content/start_v2.json'
+      - 'content/evidence-pilot.json'
+      - 'scripts/verify_evidence_examples.js'
       - 'content/lessons/uilife.md'
       - 'content/lessons/feature.md'
       - 'content/bank/**'
@@ -20,6 +22,8 @@ on:
     paths:
       - 'content/steps/**'
       - 'content/start_v2.json'
+      - 'content/evidence-pilot.json'
+      - 'scripts/verify_evidence_examples.js'
       - 'content/lessons/uilife.md'
       - 'content/lessons/feature.md'
       - 'content/bank/**'
@@ -43,6 +47,9 @@ jobs:
 
       - name: Compile keys and variants, run «предскажи вывод»
         run: node scripts/swift_check.js --report swift-report.json
+
+      - name: Compile the authored practice pilot fixtures
+        run: node scripts/verify_evidence_examples.js --mac
 
       - name: Compile the Swift theory bridge examples
         run: node scripts/verify_theory_bridges.js --ios
