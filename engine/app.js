@@ -929,7 +929,7 @@ function refreshProgress(){
 let plEl=null, plOpen=null, plScroll=0;
 function plistBuild(){
   plEl=document.createElement("section"); plEl.id="plist"; plEl.className="plist"; plEl.hidden=true; plEl.setAttribute("aria-label","Список тем");
-  plEl.innerHTML=`<div class="pl-top"><div class="prefs-row"><button type="button" class="learn-link" data-learn="start">Swift с нуля</button><button type="button" class="prefs-entry" id="prefsList" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button></div><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
+  plEl.innerHTML=`<div class="pl-top"><button type="button" class="learn-link" data-learn="start">Swift с нуля</button><button type="button" class="pl-cont" id="plCont"></button><div class="pl-acts" id="plActs"></div><div class="pl-prog" id="plProg"></div></div><div class="pl-brs" id="plBrs"></div>`;
   mainEl.appendChild(plEl);
   study.refresh();
   const acts=$("plActs"); ["runBtn","mixBtn","reviewBtn","srchBtn"].forEach(id=>{ const b=$(id); if(b) acts.appendChild(b); });
@@ -1816,7 +1816,7 @@ function renderPractice(){ setTimeout(()=>{ refreshTopicNav(current); strictSync
   }
   let helpedThisAttempt=reviewLocal().aided[reviewId]===true;
   const recordAid=()=>{ helpedThisAttempt=true; noteReviewAid(reviewId); if(evidenceId) study.evidence.expose(evidenceId,"help"); };
-  pane.innerHTML = `<div class="ladder">${ladder}</div><button type="button" class="prefs-entry prefs-ed" data-prefs aria-haspopup="dialog" aria-controls="settings">Настройки</button>
+  pane.innerHTML = `<div class="ladder">${ladder}</div><button type="button" class="prefs-entry prefs-ed" aria-label="Настройки" title="Настройки" data-prefs aria-haspopup="dialog" aria-controls="settings"><span class="prefs-sr">Настройки</span></button>
     <div class="p-code">${s.code ? terminal(s.code, inBank ? "Задача из банка "+(bankIdx+1)+" из "+bank.length : PHONE ? "Задача "+(stepIdx+1)+" из "+steps.length : "Код задачи", "", {plain: oral || proseCode(s.code)}) : ""}</div>
     <div class="split" id="split" role="separator" aria-orientation="vertical" tabindex="0" title="Потяни — изменить ширину · двойной клик — авто"></div>
     <div class="p-side">
@@ -2523,7 +2523,7 @@ refreshRun(); refreshBackupNote();
   const rings=new Set();
   const SEL="button:not(:disabled), a[href], [role=tab], label[for], summary, .qa, .rung, .blabel, .pal-list button, input[type=range]";
   const native="textarea, input:not([type]), input:is([type=text],[type=search],[type=email],[type=url],[type=password],[type=tel],[type=number]), [contenteditable]:not([contenteditable=false]), .split, :disabled";
-  const canDraw=()=>tracked && target?.isConnected && !dialogs.some(d=>d.open) && !target.closest(native);
+  const canDraw=()=>SynPointer.enabled() && tracked && target?.isConnected && !dialogs.some(d=>d.open) && !target.closest(native);
   function useNative(){
     if(drawn){
       drawn=false;
@@ -2589,7 +2589,9 @@ refreshRun(); refreshBackupNote();
   document.addEventListener("pointercancel",forget,{passive:true});
   window.addEventListener("blur",forget);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden) forget(); });
-  // In the native top layer the browser cursor must take over, even without any pointer movement.
+  document.addEventListener("syn:cursor-style",forget);
+  // Never draw the document cursor over a dialog. Settings owns its own
+  // top-layer decoration, while the introductory lesson remains native.
   dialogs.forEach(d=>new MutationObserver(forget).observe(d,{attributes:true,attributeFilter:["open"]}));
 })();
 function isMapMode(){ return mode==="map"; }
