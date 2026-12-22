@@ -653,7 +653,7 @@ function layout(){
   brain.style.left=r.l+"px"; brain.style.top=r.t+"px"; brain.style.width=r.w+"px"; brain.style.height=r.h+"px";
 }
 function setMode(m){
-  if(m===mode) return; mode=m; if(typeof exitKb==="function") exitKb();
+  if(m===mode) return; if(m!=="topic") closeCollectionsReading(); mode=m; if(typeof exitKb==="function") exitKb();
   appEl.classList.toggle("intro-on", m==="intro"); brain.classList.toggle("intro", m==="intro"); sfx.setScene(m);
   mainEl.classList.toggle("is-topic", m==="topic");
   appEl.classList.toggle("topic-on", m==="topic");
@@ -1051,6 +1051,7 @@ function openTopic(i, tab){
 function setPracticeSup(id){ const c=DATA.content[id], steps=c?c.steps:[], p=progressOf(id), nb=bankFor(id).length;
   $("supPractice").textContent = steps.length ? steps.filter(s=>p[s.id]==="ok").length+"/"+steps.length+(nb?" +"+nb:"") : ""; }
 function doOpen(i, tab, restoreBank){
+  closeCollectionsReading();
   if(selected!==i) select(i,false);
   current=i; const t=topics[i], br=BRANCHES[t.b], c=DATA.content[t.id]; wakeLoops();
   const inBranch = topics.filter(x=>x.b===t.b).length;
@@ -1216,8 +1217,8 @@ $("winBody").addEventListener("touchstart",e=>{ touchY=e.touches[0].clientY; },{
 
 document.addEventListener("keydown",e=>{
   if(mode!=="topic" || activeTab!=="theory") return;
-  if(e.target.closest && e.target.closest("textarea,input")) return;
-  if(e.target.closest && e.target.closest("button, [data-reading-topic] :is(summary,a,pre,[tabindex])") && (e.key===" "||e.key==="Enter")) return;
+  if(e.target.closest && e.target.closest("textarea,input,#collections-reader")) return;
+  if(e.target.closest && e.target.closest("button") && (e.key===" "||e.key==="Enter")) return;
   if(e.key==="Enter"){ e.preventDefault(); revealNext(true); }
 });
 $("win").addEventListener("click",e=>{ if(typeJob && !e.target.closest("button,textarea,a")) stopTyping(); });
@@ -1236,7 +1237,7 @@ function learnRoute(){
 }
 initCollectionsReading($("pane-theory"),{
   content:DATA.collectionsReading, esc, hl,
-  canRead:()=>mode==="topic" && activeTab==="theory" && topics[current]?.id==="coll",
+  canRead:()=>mode==="topic" && activeTab==="theory" && topics[current]?.id==="coll" && !$("pane-theory").hidden,
   goPractice:()=>{ setTab("practice"); $("tab-practice").focus(); }
 });
 function lessonHTML(L,id){
@@ -1246,6 +1247,7 @@ function lessonHTML(L,id){
   return mission + L.base.map((x,k)=>sec(x,k,false)).join("") + (L.deeper.length?`<div class="deep-sep tb deep"><span>ГЛУБЖЕ</span></div>`:"") + L.deeper.map((x,k)=>sec(x,k,true)).join("");
 }
 function renderTheory(){
+  closeCollectionsReading();
   const t=topics[current], c=DATA.content[t.id], pane=$("pane-theory");
   const nextIdx = topics.findIndex(x=>x.b===t.b && x.k===t.k+1);
   const L = c && c.lesson, nDeep = L ? L.deeper.length : 0, outPass = !!(outOf(t.id)||{}).pass;
@@ -2117,7 +2119,7 @@ function renderTasks(){
 }
 /* ---------- command palette ---------- */
 const pal=$("palette"), palIn=$("palInput"), palList=$("palList"); let palSel=0, palItems=[];
-function openPal(){ pal.hidden=false; palIn.value=""; renderPal(); palIn.focus(); }
+function openPal(){ closeCollectionsReading(); pal.hidden=false; palIn.value=""; renderPal(); palIn.focus(); }
 (function(){ const nav=document.querySelector(".nav"), mb=$("navMore"); if(!nav||!mb) return;
   const set=o=>{ nav.classList.toggle("open",o); mb.setAttribute("aria-expanded",o); mb.textContent=o?"×":"≡"; };
   mb.addEventListener("click",()=>set(!nav.classList.contains("open")));
