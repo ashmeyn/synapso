@@ -1216,7 +1216,7 @@ $("winBody").addEventListener("touchstart",e=>{ touchY=e.touches[0].clientY; },{
 document.addEventListener("keydown",e=>{
   if(mode!=="topic" || activeTab!=="theory") return;
   if(e.target.closest && e.target.closest("textarea,input")) return;
-  if(e.target.closest && e.target.closest("button") && (e.key===" "||e.key==="Enter")) return;
+  if(e.target.closest && e.target.closest("button, [data-reading-topic] summary, [data-reading-topic] a") && (e.key===" "||e.key==="Enter")) return;
   if(e.key==="Enter"){ e.preventDefault(); revealNext(true); }
 });
 $("win").addEventListener("click",e=>{ if(typeJob && !e.target.closest("button,textarea,a")) stopTyping(); });
@@ -1233,10 +1233,11 @@ document.querySelector(".tabs").addEventListener("keydown",e=>{
 function learnRoute(){
   return '<button type="button" class="learn-link" data-study-route>Маршрут и разминка →</button>';
 }
-function lessonHTML(L){
+function readingExtra(id){ return SynReading.html(id,DATA.readingPilot[id],esc,hl); }
+function lessonHTML(L,id){
   const body=list=>list.map(n=> n.t==="p" ? `<p>${n.html}</p>` : n.t==="ul" ? `<ul>${n.items.map(x=>`<li>${x}</li>`).join("")}</ul>` : n.t==="note" ? `<div class="lnote">${n.html}</div>` : `<pre class="lcode"><code>${hl(n.code)}</code></pre>`).join("");
   const sec=(x,k,deep)=>`<section class="tb${deep?" deep":""}${/^Аналогия/.test(x.h)?" analogy":""}${/^Проверь себя/.test(x.h)?" check":""}"><h3><i>${deep?"+":""}${String(k+1).padStart(2,"0")}</i>${x.h}</h3>${body(x.body)}</section>`;
-  const mission = L.mission ? `<section class="tb mission"><div class="m-k">${L.mission}</div>${learnRoute()}${L.scenario?`<h2>${L.scenario}</h2>`:""}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>` : "";
+  const mission = L.mission ? `<section class="tb mission"><div class="m-k">${L.mission}</div>${learnRoute()}${L.scenario?`<h2>${L.scenario}</h2>`:""}${readingExtra(id)}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>` : "";
   return mission + L.base.map((x,k)=>sec(x,k,false)).join("") + (L.deeper.length?`<div class="deep-sep tb deep"><span>ГЛУБЖЕ</span></div>`:"") + L.deeper.map((x,k)=>sec(x,k,true)).join("");
 }
 function renderTheory(){
@@ -1244,7 +1245,7 @@ function renderTheory(){
   const nextIdx = topics.findIndex(x=>x.b===t.b && x.k===t.k+1);
   const L = c && c.lesson, nDeep = L ? L.deeper.length : 0, outPass = !!(outOf(t.id)||{}).pass;
   if(PHONE && L){ renderEpisode(t, c, L, nextIdx); return; }   /* phone: the lesson is a stack of cards («Эпизод») */
-  pane.innerHTML = `<div class="theory${L?" lesson":""}">${c ? (L ? lessonHTML(L) : c.theory) : `<p class="empty">Теория для этой темы ещё не написана. Она появится по тому же шаблону: что это, почему так устроено, последствия и аналогия.</p>`}</div>
+  pane.innerHTML = `<div class="theory${L?" lesson":""}">${c ? (L ? lessonHTML(L,t.id) : c.theory) : `<p class="empty">Теория для этой темы ещё не написана. Она появится по тому же шаблону: что это, почему так устроено, последствия и аналогия.</p>`}</div>
     <button type="button" class="more" id="tMore" hidden></button>
     <div class="t-foot">
       ${growsHTML(t.id)}
@@ -1259,7 +1260,7 @@ function renderTheory(){
   const deepBlocks=[...pane.querySelectorAll(".theory > .tb.deep")]; deepBlocks.forEach(b=>b.classList.add("locked"));
   if($("toDeep")) $("toDeep").addEventListener("click",()=>{ $("toDeep").hidden=true; thBlocks=thBlocks.concat(deepBlocks); revealNext(true); });
   $("tMore").addEventListener("click",()=>revealNext(true));
-  pane.querySelector(".theory").addEventListener("click",e=>{ const b=e.target.closest(".theory > p.past, .theory > .tb.past"); if(b) b.classList.toggle("open"); });
+  pane.querySelector(".theory").addEventListener("click",e=>{ if(e.target.closest("[data-reading-topic]")) return; const b=e.target.closest(".theory > p.past, .theory > .tb.past"); if(b) b.classList.toggle("open"); });
   updateMore();
   linkList($("tLinks"), current, j=>openTopic(j));
   if($("toPractice")) $("toPractice").addEventListener("click",()=>setTab("practice"));
@@ -1281,7 +1282,7 @@ function renderEpisode(t, c, L, nextI){
   const body=list=>list.map(n=> n.t==="p" ? `<p>${n.html}</p>` : n.t==="ul" ? `<ul>${n.items.map(x=>`<li>${x}</li>`).join("")}</ul>` : n.t==="note" ? `<div class="lnote">${n.html}</div>` : `<pre class="lcode"><code>${hl(n.code)}</code></pre>`).join("");
   const sec=(x,k)=>`<section class="ep-card tb${deep?" deep":""}${/^Аналогия/.test(x.h)?" analogy":""}${/^Проверь себя/.test(x.h)?" check":""}"><h3><i>${deep?"+":""}${String(k+1).padStart(2,"0")}</i>${x.h}</h3>${body(x.body)}</section>`;
   const cards=[];
-  if(!deep && L.mission) cards.push(`<section class="ep-card tb mission"><div class="m-k">${L.mission}</div>${learnRoute()}${L.scenario?`<h2>${L.scenario}</h2>`:""}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>`);
+  if(!deep && L.mission) cards.push(`<section class="ep-card tb mission"><div class="m-k">${L.mission}</div>${learnRoute()}${L.scenario?`<h2>${L.scenario}</h2>`:""}${readingExtra(id)}${L.goals.length?`<div class="m-g"><span>ПОСЛЕ МИССИИ ТЫ СМОЖЕШЬ</span><ul>${L.goals.map(g=>`<li>${g}</li>`).join("")}</ul></div>`:""}</section>`);
   (deep ? L.deeper : L.base).forEach((x,k)=>cards.push(sec(x,k)));
   const outBtn = qn ? (outPass ? `<button class="ghostbtn" type="button" id="toOut">ВЫГРУЗКА ✓ · ПРОЙТИ ЕЩЁ РАЗ</button>` : `<button class="cta" type="button" id="toOut">ВЫГРУЗКА ▸ <small>${qn} ${plural(qn,["ВОПРОС","ВОПРОСА","ВОПРОСОВ"])} ПО ПАМЯТИ</small></button>`) : "";
   cards.push(`<section class="ep-card ep-end"><h3>${deep?"КОНЕЦ БОНУСА":"КОНЕЦ ЭПИЗОДА"}</h3>

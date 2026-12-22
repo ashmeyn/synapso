@@ -242,6 +242,46 @@ def evidence_pilot(content):
     return pilot
 
 
+READING_PILOT = ('opt', 'coll', 'func', 'enum', 'flow', 'hof', 'err', 'skel', 'bigo', 'setdict')
+READING_SOURCE_PREFIXES = (
+    'https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/',
+    'https://developer.apple.com/documentation/swift/',
+    'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/',
+    'https://xlinux.nist.gov/dads/HTML/',
+    'https://www.hackingwithswift.com/quick-start/beginners/',
+)
+
+
+def load_reading_pilot(content):
+    """The supplements are deliberately separate from lessons, keys, progress and task contracts."""
+    with open(P('content', 'reading-pilot.json'), encoding='utf-8') as f:
+        cards = json.load(f)
+    if not isinstance(cards, dict) or tuple(cards) != READING_PILOT:
+        raise SystemExit('reading pilot: expected exactly the first ten numbered topics')
+    def string(value):
+        return isinstance(value, str) and bool(value.strip())
+    for topic, card in cards.items():
+        if not content[topic].get('lesson', {}).get('mission'):
+            raise SystemExit(f'reading pilot: no mission card for {topic}')
+        if not isinstance(card, dict) or any(not string(card.get(k)) for k in ('need', 'before', 'after', 'why', 'code')):
+            raise SystemExit(f'reading pilot: missing original text for {topic}')
+        out = card.get('output')
+        if not isinstance(out, list) or not 1 <= len(out) <= 6 or any(not string(x) or '\n' in x or '\r' in x for x in out):
+            raise SystemExit(f'reading pilot: missing or invalid console output for {topic}')
+        sources = card.get('sources')
+        if not isinstance(sources, list) or not 1 <= len(sources) <= 3:
+            raise SystemExit(f'reading pilot: expected one to three sources for {topic}')
+        seen = set()
+        for source in sources:
+            if not isinstance(source, dict) or any(not string(source.get(k)) for k in ('title', 'url', 'read', 'kind')):
+                raise SystemExit(f'reading pilot: missing source guidance for {topic}')
+            url = source['url']
+            if url in seen or not url.startswith(READING_SOURCE_PREFIXES) or re.search(r'[\s<>"\\]', url):
+                raise SystemExit(f'reading pilot: invalid or duplicate source for {topic}')
+            seen.add(url)
+    return cards
+
+
 def build_data():
     d = {k: load(k) for k in ('content', 'tasks', 'bank', 'cases', 'ref')}
     for name in ('start', 'guides', 'projects'):
@@ -287,6 +327,7 @@ def build_data():
                     s['check'] = page_check(s['check'])
             d['content'][sid]['steps'] = steps
     d['evidencePilot'] = evidence_pilot(d['content'])
+    d['readingPilot'] = load_reading_pilot(d['content'])
     if LONG_WITHOUT_POINTS:
         raise SystemExit(f'keys longer than {LONG_KEY} lines need «points» (3–5 items): ' + ', '.join(LONG_WITHOUT_POINTS))
     have = {b['id'] for b in d['bank']}

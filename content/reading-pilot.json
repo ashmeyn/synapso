@@ -1,0 +1,274 @@
+{
+  "opt": {
+    "before": "На табло нужно показать, когда придёт автобус. Данных пока нет. Если записать 0 вместо отсутствия, пассажир подумает, что автобус уже здесь.",
+    "need": "Целые числа, условия if и команда print.",
+    "after": "Храним число минут или его отсутствие. Если число есть, показываем его. Иначе показываем, что время неизвестно.",
+    "code": "let wait: Int? = nil\nif let minutes = wait {\n    print(minutes)\n} else {\n    print(\"Время неизвестно\")\n}",
+    "output": [
+      "Время неизвестно"
+    ],
+    "why": "Знак ? рядом с Int разрешает отсутствие числа. if let выполняет первую ветку только при наличии значения. Ноль — настоящее число; nil — числа нет.",
+    "sources": [
+      {
+        "title": "Swift Book · Optionals",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/TheBasics.md#optionals",
+        "read": "Возьми первые абзацы о nil и первый if let: это разница между «значение не пришло» и «значение есть, но равно нулю».",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · Nil-Coalescing Operator",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/BasicOperators.md#nil-coalescing-operator",
+        "read": "Один пример с ??: такой запасной текст или число нужно, когда отдельная ветка не нужна.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Пол Хадсон · Запасное значение с ??",
+        "url": "https://www.hackingwithswift.com/quick-start/beginners/how-to-unwrap-optionals-with-nil-coalescing",
+        "read": "Начни с примера randomElement для списка: значение может не найтись. Пример со словарём можно отложить до №2.",
+        "kind": "авторский урок"
+      }
+    ]
+  },
+  "coll": {
+    "before": "На схеме нужно сохранить порядок остановок, узнать номер маршрута по названию и посчитать разные остановки. Один список не даёт готового ответа на все три вопроса.",
+    "need": "Обычные строки, имя значения, простое понимание nil из №1.",
+    "after": "Список оставляем в исходном порядке. Отдельно связываем имя с номером и отдельно считаем уникальные названия.",
+    "code": "let stops = [\"Парк\", \"Мост\", \"Парк\"]\nlet routes = [\"Парк\": 4]\nprint(stops[1])\nprint(Set(stops).count)\nprint(routes[\"Парк\"] ?? 0)",
+    "output": [
+      "Мост",
+      "2",
+      "4"
+    ],
+    "why": "У Array позиция 1 — второй элемент. Set хранит «Парк» один раз. Dictionary ищет по названию, а не по позиции; ?? здесь задаёт результат на случай отсутствия ключа.",
+    "sources": [
+      {
+        "title": "Swift Book · Arrays",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/CollectionTypes.md#arrays",
+        "read": "Прочитай первый абзац: зачем списку порядок и почему он может содержать повтор.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · Sets",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/CollectionTypes.md#sets",
+        "read": "Возьми первый абзац и проверку членства: множество отвечает «есть ли такое значение?», а не «какое оно по счёту?».",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · Dictionaries",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/CollectionTypes.md#dictionaries",
+        "read": "Начни с пары «ключ → значение» и примера чтения по ключу. Это поиск по имени, а не обход списка.",
+        "kind": "учебник"
+      }
+    ]
+  },
+  "func": {
+    "before": "Мы прибавляем время ожидания. Если каждый раз просто менять число внутри функции, можно не заметить, что итог снаружи остался прежним.",
+    "need": "Вызов функции, целые числа, разница между let и var.",
+    "after": "Когда действительно нужно изменить исходную переменную, явно разрешаем это через inout. Метка by показывает, на сколько её менять.",
+    "code": "func extend(_ wait: inout Int, by extra: Int) {\n    wait += extra\n}\nvar minutes = 3\nextend(&minutes, by: 2)\nprint(minutes)",
+    "output": [
+      "5"
+    ],
+    "why": "Внутри имя extra, а при вызове метка by. Знак & показывает, какую переменную функция вправе изменить. В обычной функции проще вернуть новый итог, если менять исходное значение не нужно.",
+    "sources": [
+      {
+        "title": "Swift Book · Argument Labels and Parameter Names",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Functions.md#function-argument-labels-and-parameter-names",
+        "read": "Прочитай, почему имя при вызове и имя внутри могут различаться, и что означает знак _ у метки.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · In-Out Parameters",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Functions.md#in-out-parameters",
+        "read": "Возьми пример вызова с &: сравни переменные до вызова и после. Саму ссылочную семантику здесь изучать не нужно.",
+        "kind": "учебник"
+      }
+    ]
+  },
+  "enum": {
+    "before": "Пассажиру нужно знать, задерживается ли поезд, и на сколько. Если хранить «вовремя» отдельным текстом и минуты отдельным числом, легко показать сразу две несовместимые вещи.",
+    "need": "Условия, числа, подстановка числа в строку.",
+    "after": "Задаём два названных состояния. Минуты есть только у варианта «задержка».",
+    "code": "enum TripNotice {\n    case onTime\n    case delayed(Int)\n}\nlet notice = TripNotice.delayed(7)\nswitch notice {\ncase .onTime:\n    print(\"Вовремя\")\ncase .delayed(let minutes):\n    print(\"Опоздание: \\(minutes) мин\")\n}",
+    "output": [
+      "Опоздание: 7 мин"
+    ],
+    "why": "notice содержит один из двух вариантов. В switch строка с let minutes забирает число из delayed; у onTime такого числа вообще нет. Подробнее про сам выбор ветки будет в №5.",
+    "sources": [
+      {
+        "title": "Swift Book · Enumeration Syntax",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Enumerations.md#enumeration-syntax",
+        "read": "Начни с объявления двух вариантов: enum задаёт список допустимых состояний.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · Associated Values",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Enumerations.md#associated-values",
+        "read": "Возьми один пример, где разные варианты несут разные данные. Это данные конкретного случая, а не номер варианта.",
+        "kind": "учебник"
+      }
+    ]
+  },
+  "flow": {
+    "before": "Табло получает интервалы. Отрицательная запись испорчена, 0 означает «сейчас», положительное число означает, что ещё надо подождать.",
+    "need": "Список, простое сравнение чисел и if; с for можно свериться во вводном В08.",
+    "after": "Берём записи по одной, пропускаем испорченную, а оставшимся подбираем сообщение.",
+    "code": "for wait in [-1, 0, 6] {\n    guard wait >= 0 else { continue }\n    switch wait {\n    case 0:\n        print(\"Сейчас\")\n    default:\n        print(\"Подождите\")\n    }\n}",
+    "output": [
+      "Сейчас",
+      "Подождите"
+    ],
+    "why": "guard не пускает неподходящую запись дальше. continue пропускает только её, не весь список. switch выбирает один подходящий вариант для каждой оставшейся записи.",
+    "sources": [
+      {
+        "title": "Swift Book · For-In Loops",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/ControlFlow.md#for-in-loops",
+        "read": "Возьми первый обход массива: проследи, как одна и та же команда вызывается для каждого элемента по порядку.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · Early Exit",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/ControlFlow.md#early-exit",
+        "read": "Смотри на guard: если условие не выполнено, нельзя продолжить тот же путь. В нашем цикле делаем это через continue.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Swift Book · Switch",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/ControlFlow.md#switch",
+        "read": "Разбери первый switch и роль default. Здесь не нужны диапазоны и сложные шаблоны.",
+        "kind": "учебник"
+      }
+    ]
+  },
+  "hof": {
+    "before": "У нас три замера, но нулевой помечен как пропуск. Для экрана нужны удвоенные ненулевые значения и их итог. Если делать всё одним действием, трудно увидеть, на каком этапе ошибка.",
+    "need": "Массив, сравнение чисел и функция, которая возвращает значение.",
+    "after": "Сначала отбираем подходящие замеры, потом меняем каждый оставшийся, затем складываем.",
+    "code": "let readings = [3, 0, 4]\nlet chosen = readings.filter { n in n > 0 }\nlet doubled = chosen.map { n in n * 2 }\nlet total = doubled.reduce(0) { sum, n in sum + n }\nprint(doubled)\nprint(total)",
+    "output": [
+      "[6, 8]",
+      "14"
+    ],
+    "why": "Фигурные скобки задают маленькое правило: до in стоят имена входов, после — действие. filter решает, взять ли элемент; map меняет значение; reduce начинает с нуля и переносит текущую сумму вперёд.",
+    "sources": [
+      {
+        "title": "Apple · Sequence.map",
+        "url": "https://developer.apple.com/documentation/swift/sequence/map(_:)",
+        "read": "В разделе Discussion проследи один входной элемент и его результат. Пока не нужно читать универсальную сигнатуру.",
+        "kind": "справка"
+      },
+      {
+        "title": "Apple · Array.filter",
+        "url": "https://developer.apple.com/documentation/swift/array/filter(_:)-7pg6k",
+        "read": "Возьми первый пример отбора: подходящие элементы остаются в исходном порядке и не преобразуются.",
+        "kind": "справка"
+      },
+      {
+        "title": "Apple · Sequence.reduce",
+        "url": "https://developer.apple.com/documentation/swift/sequence/reduce(_:_:)",
+        "read": "Разбери пример суммы и начальное значение. При пустом списке вернётся именно оно.",
+        "kind": "справка"
+      }
+    ]
+  },
+  "err": {
+    "before": "Импортируем время ожидания. Ноль полезен и означает «сейчас», но отрицательные минуты в нашем источнике недопустимы. Нельзя выдавать их за ноль.",
+    "need": "Функция с return, проверка условия и enum как список случаев.",
+    "after": "Функция либо возвращает допустимое число, либо сообщает ошибку. Вызывающая часть решает, как её показать.",
+    "code": "enum DelayError: Error { case negative }\nfunc delay(_ value: Int) throws -> Int {\n    if value < 0 { throw DelayError.negative }\n    return value\n}\ndo {\n    print(try delay(0))\n    print(try delay(-1))\n} catch {\n    print(\"Время задано неверно\")\n}",
+    "output": [
+      "0",
+      "Время задано неверно"
+    ],
+    "why": "При 0 функция возвращает число. При −1 throw прекращает выполнение функции без результата; print с этим вызовом ничего не печатает. Дальше срабатывает код в catch.",
+    "sources": [
+      {
+        "title": "Swift Book · Handling Errors",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/ErrorHandling.md#handling-errors-using-do-catch",
+        "read": "Перейди к Handling Errors Using Do-Catch: проследи, где ошибка передана и чем заканчивается путь вызова.",
+        "kind": "учебник"
+      },
+      {
+        "title": "Apple · Result",
+        "url": "https://developer.apple.com/documentation/swift/result",
+        "read": "Дополнительно после do/catch: только случаи success и failure. Это форма хранения исхода, а не замена примера выше.",
+        "kind": "справка"
+      }
+    ]
+  },
+  "skel": {
+    "before": "Фраза «посчитай переходы» неоднозначна: считать остановки или промежутки между ними? Без правила легко написать рабочий код не для той задачи.",
+    "need": "Массив и его count, функция с входом и возвращаемым целым числом.",
+    "after": "До кода фиксируем договор: считаем промежутки между соседними остановками; пустой список и одна остановка дают 0. Пробуем обычный и граничный входы.",
+    "code": "func hopCount(stops: [String]) -> Int {\n    guard stops.count >= 2 else { return 0 }\n    return stops.count - 1\n}\nprint(hopCount(stops: []))\nprint(hopCount(stops: [\"Юг\", \"Центр\", \"Север\"]))",
+    "output": [
+      "0",
+      "2"
+    ],
+    "why": "Договор сначала подсказывает форму функции: вход — список, выход — число. Между тремя соседними точками два промежутка. У каждого правила есть хотя бы один маленький пример для проверки.",
+    "sources": [
+      {
+        "title": "Swift Book · Defining and Calling Functions",
+        "url": "https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Functions.md#defining-and-calling-functions",
+        "read": "Возьми форму объявления: что приходит в функцию и какой результат она обещает вернуть.",
+        "kind": "учебник"
+      },
+      {
+        "title": "MIT 6.006 · Условие и результат, с. 1",
+        "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/477c78e0af2df61fa205bcc6cb613ceb_MIT6_006S20_lec1.pdf#page=1",
+        "read": "Прочитай только разделы Problem и Algorithm. Они объясняют, как отличить обещание результата от метода. Доказательство ниже сейчас не нужно.",
+        "kind": "конспект"
+      }
+    ]
+  },
+  "bigo": {
+    "before": "На небольшом списке два варианта могут отрабатывать одинаково быстро. В одном нужно пройти записи по одному разу, в другом надо посмотреть все пары. На большом входе разница станет заметна.",
+    "need": "Массив, for и понимание, что вложенный цикл выполняется целиком на каждом внешнем проходе.",
+    "after": "Считаем не секунды, а действия для выбранного размера списка. Сравниваем, как растут два числа.",
+    "code": "let stops = [4, 8, 2]\nvar perStop = 0\nfor _ in stops { perStop += 1 }\nvar perPair = 0\nfor _ in stops {\n    for _ in stops { perPair += 1 }\n}\nprint(perStop)\nprint(perPair)",
+    "output": [
+      "3",
+      "9"
+    ],
+    "why": "Один обход делает n отметок, двойной — n × n. При удвоении длины числа здесь растут в 2 и 4 раза. O(n) и O(n²) описывают предел роста, а не время ожидания в секундах.",
+    "sources": [
+      {
+        "title": "MIT 6.006 · Сравнение числа действий, с. 4",
+        "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/477c78e0af2df61fa205bcc6cb613ceb_MIT6_006S20_lec1.pdf#page=4",
+        "read": "Возьми Example: Running Time Analysis и посмотри, откуда берутся два цикла. Формальные доказательства пока не нужны.",
+        "kind": "конспект"
+      },
+      {
+        "title": "NIST · Big-O notation",
+        "url": "https://xlinux.nist.gov/dads/HTML/bigOnotation.html",
+        "read": "Одного абзаца Definition достаточно: это верхняя оценка роста. Формулы можно оставить на потом.",
+        "kind": "справочник"
+      }
+    ]
+  },
+  "setdict": {
+    "before": "На входе идут отметки по номерам билетов. Нужно и посчитать, сколько раз встретился каждый номер, и сразу назвать повторный билет. Один список пришлось бы пересматривать.",
+    "need": "Словарь, множество и цикл по списку из предыдущих тем.",
+    "after": "В одном проходе обновляем число встреч и спрашиваем у множества, появился ли номер впервые.",
+    "code": "let scans = [\"T7\", \"P2\", \"T7\"]\nvar counts: [String: Int] = [:]\nvar seen: Set<String> = []\nfor id in scans {\n    counts[id, default: 0] += 1\n    if !seen.insert(id).inserted {\n        print(\"Повтор: \\(id)\")\n    }\n}\nprint(counts[\"T7\", default: 0])",
+    "output": [
+      "Повтор: T7",
+      "2"
+    ],
+    "why": "В словаре начинаем счёт с нуля для нового номера. insert сообщает, добавило ли множество новый элемент: при втором T7 ответ false. Порядок печати здесь задаёт исходный массив, а не Set.",
+    "sources": [
+      {
+        "title": "Apple · Dictionary[key, default:]",
+        "url": "https://developer.apple.com/documentation/swift/dictionary/subscript(_:default:)",
+        "read": "В Overview возьми пример обновления счётчика для отсутствующего ключа. Это объясняет, почему добавление начинается с нуля.",
+        "kind": "справка"
+      },
+      {
+        "title": "Apple · Set.insert",
+        "url": "https://developer.apple.com/documentation/swift/set/insert(_:)-nads",
+        "read": "Посмотри Return Value: важно отдельно прочитать, что значит false у результата inserted, а не просто вызвать insert.",
+        "kind": "справка"
+      }
+    ]
+  }
+}
