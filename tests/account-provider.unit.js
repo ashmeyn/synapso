@@ -72,7 +72,10 @@ test('pinned real SDK HTTP contract with entirely synthetic fetch',async()=>{
    if(u.pathname==='/rest/v1/rpc/synapso_sync_apply')return result({status:'conflict',revision:1,value:record.value});
    throw new Error('Unplanned synthetic SDK call');
  };
- const ctx={console,URL,URLSearchParams,Headers,Response,Request,fetch,WebSocket,crypto,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,setInterval,clearInterval,atob,btoa};
+ // CI uses Node 20 where a global WebSocket is not available by default.
+ // This browser fixture tests Auth + PostgREST HTTP only and must never connect to Realtime.
+ class ForbiddenSocket { constructor(){assert.fail('The HTTP-only account adapter requested a WebSocket');} }
+ const ctx={console,URL,URLSearchParams,Headers,Response,Request,fetch,WebSocket:ForbiddenSocket,crypto,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,setInterval,clearInterval,atob,btoa};
  ctx.globalThis=ctx;
  vm.runInNewContext(fs.readFileSync(require.resolve('../engine/vendor/supabase-2.121.0.js'),'utf8'),ctx);
  const p=Provider.create(config,{sdk:ctx.supabase,location,storage:null});
