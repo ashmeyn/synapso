@@ -20,6 +20,7 @@ Data shape (what the engine reads from __DATA__):
   bank         = base/bank.json + content/bank/*.bank.json in file-name order (zz-live goes last on purpose); check? as in steps
 """
 import glob, hashlib, html, json, os, re, shutil, sys
+import collections_reading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 P = lambda *a: os.path.join(ROOT, *a)
@@ -287,6 +288,7 @@ def build_data():
                     s['check'] = page_check(s['check'])
             d['content'][sid]['steps'] = steps
     d['evidencePilot'] = evidence_pilot(d['content'])
+    d['collectionsReading'] = collections_reading.load(ROOT)
     if LONG_WITHOUT_POINTS:
         raise SystemExit(f'keys longer than {LONG_KEY} lines need «points» (3–5 items): ' + ', '.join(LONG_WITHOUT_POINTS))
     have = {b['id'] for b in d['bank']}

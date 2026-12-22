@@ -16,6 +16,8 @@ on:
       - 'engine/check.js'
       - 'scripts/swift_check.js'
       - 'scripts/verify_theory_bridges.js'
+      - 'scripts/verify_collections_reading.js'
+      - 'content/deep-reading/**'
       - 'scripts/check_rubrics.js'
       - '.github/workflows/swift.yml'
   pull_request:
@@ -30,6 +32,8 @@ on:
       - 'engine/check.js'
       - 'scripts/swift_check.js'
       - 'scripts/verify_theory_bridges.js'
+      - 'scripts/verify_collections_reading.js'
+      - 'content/deep-reading/**'
       - 'scripts/check_rubrics.js'
       - '.github/workflows/swift.yml'
   workflow_dispatch:

@@ -1,0 +1,55 @@
+/* Match the lesson's own cards, color tokens and mobile layout. No other topic uses this block. */
+.theory .reading-pilot {
+  margin:12px 0 16px;
+  max-width:100%;
+  border:1px solid var(--line-2);
+  border-radius:var(--t-r,6px);
+  background:var(--surface,#0A0D10);
+  overflow-wrap:anywhere;
+}
+.theory .reading-pilot summary {
+  display:list-item;
+  min-height:44px;
+  padding:12px 14px;
+  color:var(--cyan);
+  font:600 var(--t-read,var(--fs-read))/1.4 var(--f-read);
+  cursor:pointer;
+}
+.theory .reading-pilot :is(summary,a,button,pre,[tabindex]):focus-visible {
+  outline:2px solid var(--cyan);
+  outline-offset:-2px;
+}
+.theory .reading-body {min-width:0;padding:4px 14px 14px}
+.theory .reading-section {border:1px solid var(--line-2);margin:8px 0;border-radius:var(--t-r,6px)}
+.theory .reading-section-body {padding:2px 12px 12px;min-width:0}
+.theory .tb .reading-body p {margin:8px 0 12px}
+.theory .reading-body h3,.theory .reading-body h4 {font:600 var(--t-read,var(--fs-read))/1.45 var(--f-read);color:var(--ink)}
+.theory .reading-body h4 {margin:16px 0 8px}
+.theory .reading-body .lcode,.theory .reading-body .reading-output {
+  margin:8px 0 14px;
+  max-width:100%;
+  padding:9px 10px;
+  border:1px solid var(--line-2);
+  background:var(--code-bg);
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+}
+.theory .reading-body .lcode {white-space:pre;overflow-wrap:normal}
+.theory .reading-output {color:var(--ink);font:400 var(--fs-code)/1.55 var(--f-code);white-space:pre-wrap}
+.theory .reading-body ol {padding-inline-start:24px}
+.theory .reading-body ol > li {padding-left:0}
+.theory .reading-body ol > li::before {content:none}
+.theory .reading-body a {color:var(--cyan);text-decoration:underline;text-underline-offset:.2em}
+.theory .reading-table {max-width:100%;margin:8px 0 14px;overflow-x:auto;overscroll-behavior-x:contain}
+.theory .reading-table table {width:100%;border-collapse:collapse;font:400 var(--fs-read)/1.45 var(--f-read);color:var(--ink)}
+.theory .reading-table :is(th,td) {border:1px solid var(--line-2);padding:5px;text-align:start}
+.theory .reading-table th {color:var(--cyan);font-weight:600}
+.theory .reading-body button {min-height:44px;max-width:100%;white-space:normal}
+.theory .reading-review {margin:10px 0}
+.theory .reading-answer {margin-top:8px;padding:8px 10px;border-inline-start:2px solid var(--cyan);min-width:0}
+@media (max-width:540px){
+  .theory .reading-body {padding:2px 8px 12px}
+  .theory .reading-pilot summary {padding-inline:8px}
+  .theory .reading-section {border-inline:0;border-radius:0}
+  .theory .reading-section-body {padding-inline:4px}
+}
