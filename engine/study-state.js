@@ -1,7 +1,7 @@
 'use strict';
 /* The guided route's marks and local drafts. No API, account or upload.
    localStorage stays backward-compatible; IndexedDB holds a per-field recovery copy. */
-function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
+function createLocalStudyState({readLegacy, writeLegacy, reportLoss, dbName='synapso-local-study', onSaved=()=>{}}) {
   const kinds = {marks:'pm.learn', drafts:'pm.studyDraft'};
   const validKey = key => typeof key === 'string' && /^[a-zA-Z0-9._-]{1,120}$/.test(key) && key !== '__proto__';
   const validValue = (kind,v) => kind === 'marks' ? Number.isFinite(v) && v > 0 : typeof v === 'string' && v.length <= 1000;
@@ -55,7 +55,7 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
       // file:// storage guarantees differ across browsers. Leave the existing standalone behavior alone.
       if (location.protocol==='file:') return resolve(null);
       let req;
-      try { req=indexedDB.open('synapso-local-study',1); }
+      try { req=indexedDB.open(dbName,1); }
       catch (_) { resolve(null); return; }
       let settled=false;
       const finish = db => {
@@ -141,6 +141,7 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
       apply('marks',markKey,state.marks[markKey]||stamp);
       // Do not write a legacy mark on its own if the draft isn't there.
       if (last.drafts[draftKey]===value) persistLegacy('marks',readMarks);
+      onSaved();
       return {saved:true,draftSaved:true};
     }
     // localStorage has no transaction across keys. Confirm the draft first; never leave
@@ -149,15 +150,55 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
     const markInLegacy=draftInLegacy && persistLegacy('marks',readMarks,{...state.marks,[markKey]:stamp});
     if (markInLegacy) {
       apply('marks',markKey,stamp);
+      onSaved();
       return {saved:true,draftSaved:true};
     }
     // A standalone draft can still be useful even if the whole attempt could not be saved.
     const draftSaved=draftInLegacy || (sameDraft && await putRows([currentRow('drafts',draftKey,value)],true));
+    if(draftSaved)onSaved();
     reportLoss(draftSaved?kinds.marks:kinds.drafts);
     return {saved:false,draftSaved};
   }
+  // The account bridge reads committed storage, not optimistic UI buffers or a Gist snapshot.
+  async function snapshotConfirmed() {
+    const db=await ready;
+    // A readable but stale legacy mirror is not proof that the account's IndexedDB-only pair disappeared.
+    if(!db&&dbName!=='synapso-local-study')throw Error('Confirmed account study storage unavailable');
+    const disk=db?await new Promise((resolve,reject)=>{
+      try{
+        const tx=db.transaction('fields','readonly'), q=tx.objectStore('fields').getAll();
+        tx.oncomplete=()=>resolve(q.result);
+        tx.onabort=()=>reject(Error('Study storage unavailable'));
+      }catch(e){reject(e);}
+    }):[];
+    const legacy={marks:read('marks'),drafts:read('drafts')};
+    if(!db&&Object.values(legacy).some(v=>!v.ok))throw Error('Study storage unavailable');
+    const snapshot={marks:clean('marks',legacy.marks.values),drafts:clean('drafts',legacy.drafts.values)};
+    for(const row of disk) {
+      if(!row||!Object.hasOwn(kinds,row.kind)||!validKey(row.key)||row.id!==entryId(row.kind,row.key)||
+         !(row.value===null||validValue(row.kind,row.value)))continue;
+      if(!legacy[row.kind].ok||(legacy[row.kind].values[row.key]??null)===row.legacy){
+        if(row.value===null)delete snapshot[row.kind][row.key];else snapshot[row.kind][row.key]=row.value;
+      }
+    }
+    return snapshot;
+  }
+  async function replaceConfirmed(bundle) {
+    // Called only for an account before opening an editor. The guest DB is never passed here.
+    if(dbName==='synapso-local-study'||!await ready) return false;
+    const next={marks:clean('marks',bundle.marks),drafts:clean('drafts',bundle.drafts)}, before=await snapshotConfirmed(), rows=[];
+    for(const kind of keysOf(kinds)){
+      checkLegacy(kind);
+      for(const key of new Set([...keysOf(before[kind]),...keysOf(next[kind]),...keysOf(last[kind])])){
+        rows.push(currentRow(kind,key,next[kind][key]??null));
+      }
+    }
+    if(rows.length&&!await putRows(rows,true))return false;
+    for(const kind of keysOf(kinds))state[kind]=next[kind];
+    return true;
+  }
   return {
-    ready:ready.then(()=>undefined),
+    ready:ready.then(()=>undefined), snapshotConfirmed, replaceConfirmed,
     get(kind) { checkLegacy(kind); return {...state[kind]}; },
     set(kind,key,value) {
       if (!Object.hasOwn(kinds,kind) || !validKey(key) || !(value===null || validValue(kind,value))) return Promise.resolve(false);
@@ -167,8 +208,10 @@ function createLocalStudyState({readLegacy, writeLegacy, reportLoss}) {
       const localWorked=persistLegacy(kind,hadLocal);
       const recovery=putRows([currentRow(kind,key)]).then(saved=>{
         if (!saved && !localWorked) reportLoss(kinds[kind]);
+        if(saved&&!localWorked)onSaved();
         return saved || localWorked;
       });
+      if(localWorked)onSaved();
       return localWorked ? Promise.resolve(true) : recovery;
     },
     persistFinalAttempt,

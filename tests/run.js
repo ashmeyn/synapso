@@ -12,6 +12,8 @@ const SUITES = { settings: './settings', settingsRefine: './settings-refine', so
   SUITES.cursor = './cursor';
   SUITES.theoryBridges = './theory-bridges';
   SUITES.collectionsReading = './collections-reading';
+  SUITES.accountUnit = './account-unit';
+  SUITES.accountUI = './account-ui';
   const pick = process.argv.slice(2).filter(a => SUITES[a]);
   const names = pick.length ? pick : Object.keys(SUITES);
   fs.rmSync(OUT, { recursive: true, force: true });
