@@ -3,12 +3,13 @@
 const SynSettings=(()=>{
   function install(sfx,label){
     const $=id=>document.getElementById(id), d=$('settings'), sc=d.querySelector('.prefs-scroll');
+    SynPointer.mount(d,$('prefsCursor'));
     for(const id of ['themeBtn','strictBtn','ackBtn','ackExport']){
       const el=$(id);if(el)$('prefsLearning').append(el);
     }
     const names={
-      map:'Низкие звуки карты меняются по мере прохождения тем. Внутри задания фон становится тише.',
-      archive:'Два слоя мягкого дождя то усиливаются, то затихают. Вдали слышен ровный гул, изредка падают отдельные капли.',
+      map:'Мягкие звуки карты. В задании они тише.',
+      archive:'Дождь, редкие капли и дальний гул.',
       off:'Фон выключен. Клавиши и звуки интерфейса настраиваются отдельно.'
     };
     function sync(){
@@ -17,32 +18,44 @@ const SynSettings=(()=>{
       $('prefsPreset').value=sfx.preset;$('prefsKeys').value=sfx.keyProf;
       $('prefsDescription').textContent=names[sfx.preset];
       for(const [slider,output,value] of [['volAmb','prefsAmbOut',sfx.volAmb],['volFx','prefsFxOut',sfx.volFx]]){
-        $(slider).value=value;$(output).textContent=Math.round(value*100)+'%';
+        $(slider).value=value;$(slider).style.setProperty("--filled",Math.round(value*100)+"%");$(output).textContent=Math.round(value*100)+'%';
         $(slider).setAttribute('aria-valuetext',Math.round(value*100)+' процентов');
       }
       const preview=$('prefsPreview');
       preview.disabled=sfx.preset==='off'||sfx.volAmb===0;
       preview.setAttribute('aria-pressed',String(sfx.previewing));
-      preview.textContent=sfx.previewing?'Остановить пример':'Послушать 10 секунд';
-      $('prefsAudioStatus').textContent=sfx.error||(sfx.previewing?'Играет пример. Общая настройка звука не меняется.':'');
+      preview.firstElementChild.textContent=sfx.previewing?'■ Стоп':'▶ 10 с';
+      preview.title=sfx.previewing?'Остановить пример':'Послушать 10 секунд';
+      preview.setAttribute('aria-label',preview.title);
+      $('prefsAudioStatus').textContent=sfx.error||(sfx.previewing?'Играет пример. Настройка фонового звука не меняется.':'');
     }
     document.addEventListener('syn:sound-state',sync);sync();
     $('prefsPreview').onclick=()=>sfx.preview();
     $('prefsPreset').onchange=e=>sfx.setPreset(e.target.value);
     $('prefsKeys').onchange=e=>sfx.setKeyProf(e.target.value);
-    const sections=['sound','account','learning'];
+    const tabs=[...d.querySelectorAll('[data-section]')];
     function paint(id){
-      d.querySelectorAll('[data-section]').forEach(b=>b.dataset.section===id?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));
+      for(const b of tabs){
+        const on=b.dataset.section===id;
+        b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;
+        $(b.getAttribute('aria-controls')).hidden=!on;
+      }
+      sc.scrollTop=0;
     }
-    sc.addEventListener('scroll',()=>{
-      const top=sc.getBoundingClientRect().top+25;
-      const last=sc.scrollTop>0 && Math.ceil(sc.scrollTop+sc.clientHeight)>=sc.scrollHeight-2;
-      paint(last?'learning':sections.filter(id=>$('prefs-'+id).getBoundingClientRect().top<top).pop()||'sound');
-    },{passive:true});
-    d.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{
-      const id=b.dataset.section, h=$('prefs-'+id).querySelector('h3');
-      h.focus({preventScroll:true});h.scrollIntoView({block:'start'});paint(id);
-    });
+    for(const [i,b] of tabs.entries()){
+      b.onclick=()=>paint(b.dataset.section);
+      b.addEventListener('keydown',e=>{
+        const k=e.key==='Home'?0:e.key==='End'?tabs.length-1:e.key==='ArrowRight'?(i+1)%tabs.length:e.key==='ArrowLeft'?(i+tabs.length-1)%tabs.length:-1;
+        if(k<0)return;e.preventDefault();paint(tabs[k].dataset.section);tabs[k].focus();
+      });
+    }
+    // A user-triggered import may return from the OS dialog later. Keep its
+    // confirmation (and a Gist form opened by the user) visible in Progress.
+    const progress=$('prefs-account'),showProgress=()=>{if(d.open && progress.hidden)paint('account');};
+    $('importFile').addEventListener('change',e=>{if(e.target.files?.length)showProgress();});
+    for(const id of ['exportBtn','importBtn','gistBtn','gistOff'])$(id).addEventListener('click',showProgress,true);
+    const importStatus=$('importNote');
+    new MutationObserver(()=>{if(importStatus.querySelector('#impYes'))showProgress();}).observe(importStatus,{childList:true});
     let focus=null,selection=null,origin=null,trigger=null,closing=false;
     const editing=el=>!!(el && (el.matches('textarea,input:not([type]),input[type=text],input[type=search]') || el.isContentEditable));
     const capture=el=>{
