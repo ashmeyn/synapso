@@ -126,6 +126,7 @@ html.next .fontpop .fp-n{font-size:var(--t-label)}
 html.next .fontbtn{font-size:var(--t-ui)}
 html.next .gistf input{font-size:var(--t-read)}
 html.next .caret{box-shadow:none;animation:none}
+html.next .ch-card{font-size:var(--t-read)}
 html.next .ch-h{font-size:var(--t-label)}
 html.next .ch-list li{font-size:var(--t-read)}
 html.next .ch-list li::before{font-size:var(--t-label)}
