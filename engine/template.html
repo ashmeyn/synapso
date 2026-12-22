@@ -132,6 +132,22 @@ __INLINE:theme-next.css__</style>
   </main>
 </div>
 
+<section id="collections-reader" class="collections-reader reader-wayfind" role="dialog" aria-modal="true" aria-labelledby="reader-title" hidden>
+  <header class="reader-bar">
+    <div class="reader-bar-inner">
+      <button class="reader-btn" id="reader-back" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 3 4 8l5 5M4 8h9" stroke-linecap="round" stroke-linejoin="round"/></svg>К теории</button>
+      <span class="reader-location" aria-hidden="true">Глава 02</span>
+      <button class="reader-btn reader-next-icon" id="reader-next-heading" type="button" aria-label="Следующий заголовок" title="Следующий заголовок"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4M8 3v7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="reader-next-label">Следующий раздел</span></button>
+      <button class="reader-btn" id="reader-toc-toggle" type="button" aria-controls="reader-toc" aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10" stroke-linecap="round"/></svg>Оглавление</button>
+    </div>
+    <div class="reader-meter" aria-hidden="true"></div>
+    <nav id="reader-toc" class="reader-toc" aria-label="Оглавление главы" hidden></nav>
+  </header>
+  <nav class="reader-rail" aria-label="Содержание главы"></nav>
+  <div class="reader-scroll" role="region" aria-label="Текст главы" tabindex="0"><article class="reader-article"></article></div>
+  <button class="reader-btn reader-return-position" type="button" title="Вернуться к точке чтения" hidden><span aria-hidden="true">↶</span> К месту чтения</button>
+</section>
+
 <dialog id="settings" class="prefs" aria-labelledby="prefsTitle">
   <header class="prefs-head"><h2 id="prefsTitle" tabindex="-1">Настройки</h2><button type="button" id="prefsClose" aria-label="Закрыть настройки">×</button></header>
   <div class="prefs-nav" role="tablist" aria-label="Разделы настроек">
