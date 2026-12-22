@@ -1,0 +1,73 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const db = new PGlite();
+const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
+const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const check=(actual,expected)=>assert.deepEqual(actual,expected);
+const role=async(uid)=>{await db.exec('reset role; set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);};
+const access=async()=>(await db.query("select public.synapso_sync_access() as ok")).rows[0].ok;
+const rows=async()=>(await db.query('select id,revision,value from public.synapso_sync_records order by id')).rows;
+const apply=async(n,base,value,key='pm.known')=>(await db.query('select public.synapso_sync_apply($1,$2,$3,$4::jsonb) as result',[key,base,id(n),JSON.stringify(value)])).rows[0].result;
+const deny=(p,code='42501')=>assert.rejects(p,e=>e.code===code);
+const expected=(status,revision,value)=>({status,revision,value});
+try {
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+  create schema auth; create table auth.users(id uuid primary key,is_anonymous boolean not null default false);
+  create function auth.uid() returns uuid language sql stable as $$
+    select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+  $$;
+  grant usage on schema auth to authenticated;
+  insert into auth.users(id) values ('${A}'),('${B}');`);
+  await db.exec(await readFile(new URL('../migrations/202612220001_synapso_sync.sql',import.meta.url),'utf8'));
+  await db.query('insert into synapso_sync_private.members values ($1,true)',[A]);
+  await db.exec('set role anon');
+  await deny(rows()); await deny(access()); await deny(apply(1,0,{}));
+  await role(''); check(await access(),false); check(await rows(),[]); await deny(apply(1,0,{}));
+  await role(B); check(await access(),false); check(await rows(),[]); await deny(apply(1,0,{}));
+  await role(A); check(await access(),true); check(await rows(),[]);
+  check(await apply(1,1,{}),expected('conflict',0,null));
+  check(await apply(2,0,{ok:1}),expected('applied',1,{ok:1}));
+  await deny(db.query('update public.synapso_sync_records set value=null'));
+  await deny(db.query('delete from public.synapso_sync_records'));
+  await deny(db.query('select * from synapso_sync_private.members'));
+  await deny(apply(2,0,{ok:2}),'22023');
+  await deny(apply(3,0,{},'pm.gist'),'22023');
+  await deny(apply(3,0,[]),'22023');
+  await deny(apply(3,0,{text:'x'.repeat(286721)}),'22023');
+  check(await apply(3,1,{ok:2}),expected('applied',2,{ok:2}));
+  check(await apply(2,0,{ok:1}),expected('applied',1,{ok:1}));
+  check(await apply(1,1,{}),expected('conflict',0,null));
+  check(await apply(4,1,null),expected('conflict',2,{ok:2}));
+  check(await apply(5,2,null),expected('applied',3,null));
+  check(await apply(9,2,{ok:3}),expected('conflict',3,null));
+  check(await apply(5,2,null),expected('applied',3,null));
+  check(await apply(10,3,{ok:4}),expected('applied',4,{ok:4}));
+  check(await apply(9,2,{ok:3}),expected('conflict',3,null));
+  check(await apply(5,2,null),expected('applied',3,null));
+  check(await apply(11,4,null),expected('applied',5,null));
+  check(await rows(),[{id:'pm.known',revision:5,value:null}]);
+  await deny(apply(6,0,{marks:{}},'study:bundle'),'22023');
+  await deny(apply(6,0,{plans:{},drafts:{},aided:{},misses:[],extra:true},'review:queue'),'22023');
+  for(const payload of [{marks:{x:0},drafts:{}},{marks:{x:'1'},drafts:{}},{marks:{x:1},drafts:{x:42}},
+    {marks:{x:1},drafts:{x:'😀'.repeat(501)}},{marks:{'x y':1},drafts:{}},{marks:{constructor:1},drafts:{}}])
+    await deny(apply(6,0,payload,'study:bundle'),'22023');
+  const bundle={marks:{intro:1},drafts:{intro:'синтетический черновик'}};
+  check(await apply(6,0,bundle,'study:bundle'),expected('applied',1,bundle));
+  const queue={plans:{},drafts:{},aided:{},misses:{}};
+  check(await apply(7,0,queue,'review:queue'),expected('applied',1,queue));
+  check(await apply(8,0,'draft','pm.bankAns.some.bank-item'),expected('applied',1,'draft'));
+  await db.exec('reset role'); await db.query('insert into synapso_sync_private.members values ($1,true)',[B]);
+  await role(B); check(await rows(),[]); check(await apply(2,0,{other:true}),expected('applied',1,{other:true}));
+  await role(A); check((await rows()).find(r=>r.id==='pm.known'),{id:'pm.known',revision:5,value:null});
+  await db.exec('reset role'); await db.query('update synapso_sync_private.members set enabled=false where owner_id=$1',[A]);
+  await role(A); check(await access(),false); check(await rows(),[]); await deny(apply(2,0,{ok:1}));
+  await db.exec('reset role'); await db.query('update auth.users set is_anonymous=true where id=$1',[B]);
+  await role(B); check(await access(),false); check(await rows(),[]); await deny(apply(2,0,{other:true}));
+  await db.exec('reset role; set role service_role'); await deny(rows()); await deny(access()); await deny(apply(6,0,{}));
+  await db.exec('reset role');
+  await db.exec(await readFile(new URL('../migrations/202612220002_synapso_auth_staging_closed.sql',import.meta.url),'utf8'));
+  await deny(db.query('insert into auth.users(id) values ($1)',[id(77)]));
+  check((await db.query('select count(*)::int as n from auth.users')).rows[0].n,2);
+  console.log((await db.query('show server_version')).rows[0], 'sync SQL ownership, ACL, CAS, receipt, tombstone and closed signup assertions passed');
+} finally { await db.close(); }

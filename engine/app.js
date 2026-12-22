@@ -1,6 +1,12 @@
 
-(function(){
+(async function(){
 "use strict";
+const accountLink=SynAccountConfig.enabled ? await SynAccountWorkspace.boot(SynAccountConfig) : {};
+let accountBridge=null;
+const nativeStorage=SynAccountWorkspace.native();
+const localStorage=accountLink.owner ? SynAccountState.scopeStorage(nativeStorage,accountLink.owner.id,()=>accountBridge?.schedule()) : nativeStorage;
+const nativeSession=SynAccountWorkspace.native('sessionStorage');
+const sessionStorage=accountLink.owner ? SynAccountState.scopeStorage(nativeSession,accountLink.owner.id) : nativeSession;
 const DATA = JSON.parse(document.getElementById("data").textContent);
 /* PHONE: computed once in <head> (pointer: coarse && min(screen.width, innerWidth) < 980, or #phone/#desktop). All phone-only behaviour is gated on it. */
 const PHONE = document.documentElement.classList.contains("phone");
@@ -282,18 +288,26 @@ let off=0; BRANCHES.forEach(br=>{ for(let k=0;k<br.topics.length-1;k++){ addEdge
 CROSS.forEach(([a,b])=>{ const i=idIndex[a], j=idIndex[b]; if(i==null||j==null) return; addEdge(i,j,"x"); topicLinks[i].add(j); topicLinks[j].add(i); });
 let curIdx = 0, hotList = [], routeAt = 0;
 const hot = new Uint8Array(N);
+const studyState = createLocalStudyState({
+  readLegacy: key=>localStorage.getItem(key),
+  writeLegacy(key, value){
+    localStorage.setItem(key,JSON.stringify(value)); askPersist();
+    if(key==="pm.learn") progDirty=true;
+  },
+  reportLoss: saveFailed,
+  ...(accountLink.owner ? {dbName:'synapso-local-study:account:'+accountLink.owner.id,onSaved:()=>accountBridge?.schedule()} : {})
+});
+if(accountLink.owner){
+  const guestStudy=()=>createLocalStudyState({
+    readLegacy:key=>nativeStorage.getItem(key),writeLegacy:()=>{throw Error('Guest source is read-only');},reportLoss:()=>{}
+  });
+  accountBridge=SynAccountWorkspace.create(accountLink,studyState,localStorage,guestStudy);
+  await accountBridge.prepare();
+}
 let IMPORTED = store.get("pm.imported", {}), KNOWN = store.get("pm.known", {}), SKIP = store.get("pm.skip", {});
 let checkMode = null, forceStep = -1;
 const study = createStudy({
-  data: DATA, esc, strictOn,
-  state: createLocalStudyState({
-    readLegacy: key=>localStorage.getItem(key),
-    writeLegacy(key, value){
-      localStorage.setItem(key,JSON.stringify(value)); askPersist();
-      if(key==="pm.learn") progDirty=true;
-    },
-    reportLoss: saveFailed
-  }),
+  data: DATA, esc, strictOn, state:studyState, storage:localStorage,
   prerequisites(id){ return prereqsOf(id).map(p=>topics[TIDX[p]]); },
   openPractice(){
     const t=topics[current], p=progressOf(t.id);
@@ -2730,6 +2744,8 @@ $("volFx").addEventListener("input",e=>sfx.setVol("fx",+e.target.value));
 $("sfxBtn").addEventListener("click",()=>{ sfx.toggle(); sfxLabel(); }); sfxLabel();
 $("importBtn").addEventListener("click",()=>$("importFile").click());
 SynSettings.install(sfx,sfxLabel);
+SynAccountUI.mount(accountLink,accountBridge);
+accountBridge?.begin();
 /* ---------- safe import: validate -> confirm -> write before delete -> rollback on failure ---------- */
 const DEVICE_KEYS=new Set(["pm.font","pm.codefont","pm.sfx","pm.volAmb","pm.volFx","pm.keysnd","pm.split","pm.lastExport","pm.kbd","pm.gist","pm.lastSync","pm.studyDraft"]);
 let lastSnapshot=null;
@@ -2799,7 +2815,7 @@ $("importFile").addEventListener("change",async e=>{
    In the claude.ai lab the host may block requests to api.github.com: then the file export/import still works. */
 const GIST_FILE="synapso-progress.json", GIST_API="https://api.github.com";
 let gistBusy=false;
-function gistCfg(){ const c=store.get("pm.gist",null); return c && c.token ? c : null; }
+function gistCfg(){ if(accountLink.owner)return null;const c=store.get("pm.gist",null); return c && c.token ? c : null; }
 function progressFile(){ return JSON.stringify({app:"put-k-middle", v:1, at:new Date().toISOString(), data:collectProgress()}, null, 1); }
 function gistLabel(){ const c=gistCfg(), last=store.get("pm.lastSync",0);
   $("gistBtn").textContent = c ? "СИНХРОНИЗИРОВАТЬ GIST ⇅"+(last?" · "+fmtDate(last):"") : "СИНХРОНИЗАЦИЯ ЧЕРЕЗ GIST ⇅";
@@ -2846,9 +2862,9 @@ async function gistSync(manual){
   }finally{ gistBusy=false; gistLabel(); }
 }
 $("gistBtn").addEventListener("click",()=>{ if(gistCfg()) gistSync(true); else { $("gistForm").hidden=!$("gistForm").hidden; if(!$("gistForm").hidden) $("gistToken").focus(); } });
-$("gistSave").addEventListener("click",()=>{ const t=$("gistToken").value.trim(); if(!t){ $("gistToken").focus(); return; }
+$("gistSave").addEventListener("click",()=>{ if(accountLink.owner)return;const t=$("gistToken").value.trim(); if(!t){ $("gistToken").focus(); return; }
   store.set("pm.gist", {token:t, id:""}); $("gistToken").value=""; gistLabel(); gistSync(true); });
-$("gistOff").addEventListener("click",()=>{ try{ localStorage.removeItem("pm.gist"); localStorage.removeItem("pm.lastSync"); }catch(e){} gistLabel(); $("importNote").textContent="GIST ОТКЛЮЧЁН · ТОКЕН УДАЛЁН С ЭТОГО УСТРОЙСТВА (САМ GIST ОСТАЛСЯ НА GITHUB)"; });
+$("gistOff").addEventListener("click",()=>{ if(accountLink.owner)return;try{ localStorage.removeItem("pm.gist"); localStorage.removeItem("pm.lastSync"); }catch(e){} gistLabel(); $("importNote").textContent="GIST ОТКЛЮЧЁН · ТОКЕН УДАЛЁН С ЭТОГО УСТРОЙСТВА (САМ GIST ОСТАЛСЯ НА GITHUB)"; });
 gistLabel();
 if(gistCfg()) setTimeout(()=>gistSync(false), 1500);
 document.addEventListener("visibilitychange",()=>{ if(!gistCfg()) return;

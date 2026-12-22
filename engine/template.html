@@ -168,16 +168,17 @@ __INLINE:theme-next.css__</style>
     </section>
     <section id="prefs-account" role="tabpanel" aria-labelledby="prefsTab-account" hidden>
       <h3>Аккаунт и синхронизация</h3>
-      <p>Прогресс сохраняется в этом браузере. Вход по email с шестизначным кодом пока доступен только в закрытом тесте, не на этом сайте.</p>
+      <p id="prefsCloudClosed">Прогресс сохраняется в этом браузере. Вход по email с шестизначным кодом пока доступен только в закрытом тесте, не на этом сайте.</p>
+      <div id="prefsCloudAccount" hidden></div>
       <h4>Копия прогресса</h4><p>Экспорт нужен для переноса в другой браузер. Локальные черновики «Swift с нуля» и звук в файл не входят.</p>
       <div class="prefs-actions prefs-backup"><button type="button" class="fontbtn" id="exportBtn">ЭКСПОРТ ПРОГРЕССА ↓</button>
       <button type="button" class="fontbtn" id="importBtn">ИМПОРТ ПРОГРЕССА ↑</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
-      <h4>GitHub Gist</h4><p>Прежний способ синхронизации, не вход по email.</p>
+      <div id="prefsCloudLegacy"><h4>GitHub Gist</h4><p>Прежний способ синхронизации, не вход по email.</p>
       <div class="prefs-actions"><button type="button" class="fontbtn" id="gistBtn">СИНХРОНИЗАЦИЯ ЧЕРЕЗ GIST ⇅</button>
       <div class="gistf" id="gistForm" hidden><div class="note">Токен GitHub с одним правом Gists (read/write) · хранится только на этом устройстве, в файл экспорта не попадает</div><input type="password" id="gistToken" aria-label="Токен GitHub для Gist" placeholder="github_pat_… или ghp_…" autocomplete="off" spellcheck="false"><button type="button" class="fontbtn" id="gistSave">ПОДКЛЮЧИТЬ</button></div>
-      <button type="button" class="fontbtn" id="gistOff" hidden>ОТКЛЮЧИТЬ GIST</button></div>
+      <button type="button" class="fontbtn" id="gistOff" hidden>ОТКЛЮЧИТЬ GIST</button></div></div>
       <div class="note" role="status" id="importNote"></div></section>
   </div>
 </dialog>
@@ -204,6 +205,12 @@ __INLINE:theme-next.css__</style>
 <script>__INLINE:fundamentals.js__</script>
 <script>__INLINE:check.js__</script>
 <script>__INLINE:study-state.js__</script>
+<script>__INLINE:vendor/supabase-2.121.0.js__</script>
+<script>__INLINE:account-config.js__</script>
+<script>__INLINE:account-provider.js__</script>
+<script>__INLINE:account-state.js__</script>
+<script>__INLINE:account-workspace.js__</script>
+<script>__INLINE:account-ui.js__</script>
 <script>__INLINE:learn.js__</script>
 <script>__INLINE:soundscape.js__</script>
 <script>__INLINE:settings-pointer.js__</script>

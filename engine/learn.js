@@ -1,6 +1,6 @@
 /* Guided study runs independently of the memory and review schedule.
    A guide only receives the assignment, never its solution. */
-function createStudy({data, state, esc, openFirst, openBank, openPractice, prerequisites, strictOn}) {
+function createStudy({data, state, esc, openFirst, openBank, openPractice, prerequisites, strictOn, storage=globalThis.localStorage}) {
   const panel = document.createElement('dialog');
   panel.id = 'learn';
   panel.setAttribute('aria-labelledby', 'learnTitle');
@@ -62,7 +62,7 @@ function createStudy({data, state, esc, openFirst, openBank, openPractice, prere
   const action = (id, label, primary = false) =>
     `<button type="button" id="${id}" class="${primary ? 'learn-primary' : ''}">${esc(label)}</button>`;
   const evidence = SynEvidence.mount({def:data.evidencePilot,panel,display,el,esc,action,assess:SynAssessment.assess,
-    storage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},
+    storage,
     markVisible(topic){
       const label=document.getElementById('evidencePracticeStatus');
       if(label?.dataset.topic===topic) label.textContent=evidence.stateText(topic);
