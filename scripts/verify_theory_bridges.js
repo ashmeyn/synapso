@@ -33,6 +33,7 @@ function run(dir,name,source){
 }
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synapso-theory-bridges-'));
 try{
+  require('./verify_collections_reading').verify(run,dir,root);
   const awaitHeading='Почему экран может подождать, не зависая';
   const loader=example('uilife',awaitHeading,s=>s.startsWith('enum SummaryError:'));
   const standalone=example('uilife',awaitHeading,s=>s.startsWith('let loader = SummaryLoader()'));
