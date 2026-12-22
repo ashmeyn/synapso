@@ -11,6 +11,7 @@ const SUITES = { settings: './settings', soundscape: './soundscape', settingsOff
   SUITES.fundamentals = './fundamentals';
   SUITES.cursor = './cursor';
   SUITES.theoryBridges = './theory-bridges';
+  SUITES.reading = './reading';
   const pick = process.argv.slice(2).filter(a => SUITES[a]);
   const names = pick.length ? pick : Object.keys(SUITES);
   fs.rmSync(OUT, { recursive: true, force: true });

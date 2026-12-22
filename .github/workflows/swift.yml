@@ -9,6 +9,8 @@ on:
       - 'content/steps/**'
       - 'content/start_v2.json'
       - 'content/evidence-pilot.json'
+      - 'content/reading-pilot.json'
+      - 'scripts/verify_reading_examples.js'
       - 'scripts/verify_evidence_examples.js'
       - 'content/lessons/uilife.md'
       - 'content/lessons/feature.md'
@@ -23,6 +25,8 @@ on:
       - 'content/steps/**'
       - 'content/start_v2.json'
       - 'content/evidence-pilot.json'
+      - 'content/reading-pilot.json'
+      - 'scripts/verify_reading_examples.js'
       - 'scripts/verify_evidence_examples.js'
       - 'content/lessons/uilife.md'
       - 'content/lessons/feature.md'
@@ -50,6 +54,9 @@ jobs:
 
       - name: Compile the authored practice pilot fixtures
         run: node scripts/verify_evidence_examples.js --mac
+
+      - name: Compile the ten reading examples
+        run: node scripts/verify_reading_examples.js --mac
 
       - name: Compile the Swift theory bridge examples
         run: node scripts/verify_theory_bridges.js --ios

@@ -1,0 +1,50 @@
+/* Use the site's current typography, surfaces and native details keyboard interaction. */
+.theory .reading-pilot {
+  margin:12px 0 16px;
+  max-width:100%;
+  border:1px solid var(--line-2);
+  border-radius:var(--t-r,6px);
+  background:var(--surface,#0A0D10);
+  overflow-wrap:anywhere;
+}
+.theory .reading-pilot summary {
+  display:list-item;
+  min-height:44px;
+  padding:12px 14px;
+  color:var(--cyan);
+  font:600 var(--t-read,var(--fs-read))/1.4 var(--f-read);
+  cursor:pointer;
+}
+.theory .reading-pilot :is(summary,a):focus-visible {
+  outline:2px solid var(--cyan);
+  outline-offset:-2px;
+}
+.theory .reading-body {display:grid;gap:12px;min-width:0;padding:4px 14px 14px}
+.theory .tb .reading-body p {margin:0;color:var(--ink-2)}
+.theory .reading-body .reading-code,.theory .reading-body .reading-output {
+  margin:0;
+  max-width:100%;
+  padding:9px 10px;
+  background:var(--code-bg);
+  border:1px solid var(--line-2);
+  font:400 var(--fs-code)/1.55 var(--f-code);
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.theory .reading-output {color:var(--ink)}
+.theory .reading-body .reading-sources ul {padding-inline-start:18px;margin:6px 0 0}
+.theory .reading-sources li+li {margin-top:8px}
+.theory .reading-sources a {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:44px;
+  max-width:100%;
+  color:var(--cyan);
+  font:600 var(--t-ui,var(--fs-ui))/1.4 var(--f-read);
+  text-decoration:underline;
+}
+@media (max-width:540px){
+  .theory .reading-body {padding:2px 10px 12px}
+  .theory .reading-pilot summary {padding-inline:10px}
+}
